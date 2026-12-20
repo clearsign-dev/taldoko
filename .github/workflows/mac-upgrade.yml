@@ -1,4 +1,4 @@
-name: Check the new Mac window on install, reopen and rollback
+name: Check the installed Mac payment review update and rollback
 
 # Isolated diagnostic. This workflow cannot stage or publish products.
 on:
@@ -14,38 +14,18 @@ jobs:
   mac:
     if: github.repository == 'clearsign-dev/taldoko'
     runs-on: macos-26
-    timeout-minutes: 28
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          persist-credentials: false
-          ref: 1fef419a27deaadd037f5797da4b94237a468722
-          path: product
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-      - name: Build a disposable disk image from the proposed Mac fix
-        working-directory: product
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD)" = 1fef419a27deaadd037f5797da4b94237a468722
-          rustup target add wasm32-unknown-unknown
-          app/build.sh
-          cd desktop
-          npm ci
-          npm run build -- -- --locked
-          cargo test --release --locked --manifest-path src-tauri/Cargo.toml
-          mkdir -p ../../candidate
-          cp src-tauri/target/release/bundle/dmg/Taldoko_0.1.8_aarch64.dmg ../../candidate/
-          shasum -a 256 src-tauri/target/release/bundle/macos/Taldoko.app/Contents/MacOS/clearsign-desktop | cut -d ' ' -f1 > "$RUNNER_TEMP/build-app-digest"
-          shasum -a 256 ../../candidate/*.dmg
-
-      - name: Check the original image and require the locally built app inside the new image
+          name: app-macos-26
+          github-token: ${{ github.token }}
+          run-id: 50660991155
+          path: candidate
+      - name: Verify both images and copy into the disposable profile
         shell: bash
         run: |
           set -euo pipefail
@@ -57,6 +37,7 @@ jobs:
           curl -fsSL --proto '=https' --proto-redir '=https' -o "$old" "https://github.com/clearsign-dev/taldoko/releases/download/v0.1.7/$old"
           shasum -a 256 -c - <<'EOF'
           a1c242dc391e042bdb9cbcaf71ec4470c8ffa1b244bfaff39c9ebb48a5abb311  ClearSign_0.1.7_aarch64.dmg
+          a567ff9a343b2b8e2694c38c2e9a9b268824cab552f26ad0e929815d38602329  Taldoko_0.1.8_aarch64.dmg
           EOF
           store="$RUNNER_TEMP/taldoko-disposable-qa"
           mkdir -m 700 "$store"
@@ -78,10 +59,8 @@ jobs:
           cd "$store"
           cat > pinned.txt <<'EOF'
           b467c6270506f1e92fe33432511305ee0468e4655bf8e9381640a52992e55b9c  Applications/ClearSign.app/Contents/MacOS/clearsign-desktop
+          37feb671e18f0fdb0d5b108ef39817160b7c296a7c8c83f5b0aa201a2f6a5312  candidate.app/Contents/MacOS/clearsign-desktop
           EOF
-          digest=$(cat "$RUNNER_TEMP/build-app-digest")
-          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
-          echo "$digest  candidate.app/Contents/MacOS/clearsign-desktop" >> pinned.txt
           shasum -a256 -c pinned.txt
           touch public-examples-only
 

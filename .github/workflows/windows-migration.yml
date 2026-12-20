@@ -27,7 +27,7 @@ jobs:
         with:
           name: app-ubuntu-22.04
           github-token: ${{ github.token }}
-          run-id: 50654953877
+          run-id: 50660991155
           path: candidate
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -42,8 +42,8 @@ jobs:
           sha256sum -c - <<'EOF'
           4623ca9dd4252b572034e07742ccfb17e460b4abf6dddd6eb65945b4f55e9570  ClearSign_0.1.7_amd64.AppImage
           21682427a276a4dfae6074f1d959506adc656a930329dc00908819cca5a3066a  ClearSign_0.1.7_amd64.deb
-          3b663e17f04c8b62a7af545b7de6997debec374b36b17e4a0b7cb9cd24f00277  Taldoko_0.1.8_amd64.AppImage
-          2d3000ae2a9665b46855e0d0a14dab4bbba7d80dea0d47e858f8bb827151b663  Taldoko_0.1.8_amd64.deb
+          4a82bb268ea2d62b32585a1d50e3be319e64d13faf5972d17ac26e40b711ff3a  Taldoko_0.1.8_amd64.AppImage
+          3e324149558774a6b15cd9d34ae06378f086229f92a1059411ab25b4f304d6fe  Taldoko_0.1.8_amd64.deb
           EOF
           sudo apt-get update -qq
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev webkit2gtk-driver xvfb libfuse2
@@ -101,7 +101,7 @@ jobs:
         with:
           name: app-windows-latest
           github-token: ${{ github.token }}
-          run-id: 50654953877
+          run-id: 50660991155
           path: candidate
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -130,15 +130,15 @@ jobs:
           }
           $oldMsi = Get-Old 'ClearSign_0.1.7_x64_en-US.msi' 'ee2f214735811bef42258b8376f55284721db6643e44ed0c8cf62640c2a49cd6'
           $oldExe = Get-Old 'ClearSign_0.1.7_x64-setup.exe' '80d444c6c621eff4d6e78410fe8a1a082a74a9c029410c4079e10f481f1efe16'
-          $newMsi = Get-New 'Taldoko_0.1.8_x64_en-US.msi' '4cd580e2c9eb2b00bec7d5c29b4670b49c0611a786a3baf3550eb90cf0a356af'
-          $newExe = Get-New 'Taldoko_0.1.8_x64-setup.exe' '73208a73d0c0e31cf88593327c5cd38d179cb922d6a8eb5994e7323a7ae59249'
+          $newMsi = Get-New 'Taldoko_0.1.8_x64_en-US.msi' '0618bdbbd239a4a838ddc1fe703519f186907200f710fa6af02af7f800e745bf'
+          $newExe = Get-New 'Taldoko_0.1.8_x64-setup.exe' 'd7d1d4f85d1a5e773693aea37b8c5d06d4a74fcf8f878e6c02a872863d387c0f'
           Write-Host 'All installer digests match'
           $oldHome = Join-Path $env:RUNNER_TEMP 'original'
           $newHome = Join-Path $env:RUNNER_TEMP 'replacement'
           $exeRoute = $env:ROUTE -eq 'setup-remove-first'
           $names = 'ClearSign','Taldoko'
-          $exeHashes = 'b61d1fe463727d1903cb13b352c856cd095dcf20890fdef1999d470cdb65e144','baf1d1a7e173ef4a53f2e8b0d50b8e622e48304a0be4ef0fdebd45cebdb4383e'
-          $msiHashes = '1f8856c98c7399d950930cbc571ea95fd3bcf38777fb3439cc51747fee5403ba','baf1d1a7e173ef4a53f2e8b0d50b8e622e48304a0be4ef0fdebd45cebdb4383e'
+          $exeHashes = 'b61d1fe463727d1903cb13b352c856cd095dcf20890fdef1999d470cdb65e144','380d7db48fb8eb5393a5871d9f7c5b248c5eac753d13048ba298dc2b2d908e0f'
+          $msiHashes = '1f8856c98c7399d950930cbc571ea95fd3bcf38777fb3439cc51747fee5403ba','380d7db48fb8eb5393a5871d9f7c5b248c5eac753d13048ba298dc2b2d908e0f'
           function Invoke-Checked($file, $arguments, $expected = 0) {
             $p = Start-Process -FilePath $file -ArgumentList $arguments -PassThru -Wait
             if ($p.ExitCode -ne $expected) { throw "Expected $expected, got $($p.ExitCode) for $file" }
@@ -218,7 +218,7 @@ jobs:
         with:
           name: app-windows-latest
           github-token: ${{ github.token }}
-          run-id: 50654953877
+          run-id: 50660991155
           path: candidate
       - name: Verify the final installers, replacement and rollback
         shell: pwsh
@@ -243,8 +243,8 @@ jobs:
           }
           $oldMsi = Get-Old 'ClearSign_0.1.7_x64_en-US.msi' 'ee2f214735811bef42258b8376f55284721db6643e44ed0c8cf62640c2a49cd6'
           $oldExe = Get-Old 'ClearSign_0.1.7_x64-setup.exe' '80d444c6c621eff4d6e78410fe8a1a082a74a9c029410c4079e10f481f1efe16'
-          $newMsi = Get-New 'Taldoko_0.1.8_x64_en-US.msi' '4cd580e2c9eb2b00bec7d5c29b4670b49c0611a786a3baf3550eb90cf0a356af'
-          $newExe = Get-New 'Taldoko_0.1.8_x64-setup.exe' '73208a73d0c0e31cf88593327c5cd38d179cb922d6a8eb5994e7323a7ae59249'
+          $newMsi = Get-New 'Taldoko_0.1.8_x64_en-US.msi' '0618bdbbd239a4a838ddc1fe703519f186907200f710fa6af02af7f800e745bf'
+          $newExe = Get-New 'Taldoko_0.1.8_x64-setup.exe' 'd7d1d4f85d1a5e773693aea37b8c5d06d4a74fcf8f878e6c02a872863d387c0f'
           Write-Host 'All installer digests match'
           $folder = 'Software\Microsoft\Windows\CurrentVersion\Uninstall'
           $msiKeys = @("HKLM:\$folder\{D2080BB2-07D1-448F-9AE6-DD31B97F5BCC}", "HKLM:\$folder\{8C4B21C3-BCD9-4DC0-9FC1-2DDFF06CB3C4}")
@@ -253,8 +253,8 @@ jobs:
           $newHome = Join-Path $env:RUNNER_TEMP 'replacement'
           $exeRoute = $env:ROUTE -eq 'setup-remove-first'
           $names = 'ClearSign','Taldoko'
-          $exeHashes = 'b61d1fe463727d1903cb13b352c856cd095dcf20890fdef1999d470cdb65e144','baf1d1a7e173ef4a53f2e8b0d50b8e622e48304a0be4ef0fdebd45cebdb4383e'
-          $msiHashes = '1f8856c98c7399d950930cbc571ea95fd3bcf38777fb3439cc51747fee5403ba','baf1d1a7e173ef4a53f2e8b0d50b8e622e48304a0be4ef0fdebd45cebdb4383e'
+          $exeHashes = 'b61d1fe463727d1903cb13b352c856cd095dcf20890fdef1999d470cdb65e144','380d7db48fb8eb5393a5871d9f7c5b248c5eac753d13048ba298dc2b2d908e0f'
+          $msiHashes = '1f8856c98c7399d950930cbc571ea95fd3bcf38777fb3439cc51747fee5403ba','380d7db48fb8eb5393a5871d9f7c5b248c5eac753d13048ba298dc2b2d908e0f'
           $roots = @('DesktopDirectory','CommonDesktopDirectory','Programs','CommonPrograms' | ForEach-Object { [Environment]::GetFolderPath($_) } | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique)
           $shell = New-Object -ComObject WScript.Shell
           function Show-State($stage, $expected) {
