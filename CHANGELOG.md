@@ -36,6 +36,11 @@ The release checks reject a mismatched mobile package, lockfile or Expo version.
 
 ### Safe payout review
 
+- On desktop and in the standalone reviewer, payment comparisons now start
+  with a stop instruction if a row differs or a BLIND or CRITICAL finding
+  remains. Copied records put the same instruction below the timestamp.
+  A matching wallet hash keeps the warning visible. An incomplete or
+  different hash adds a stop even if all payments match.
 - Single-record reviews now label the shared v1.1.x and v1.2.0 signing
   format. A matching hash cannot identify the exact version. The warning
   explains when a signature could be reused on another network. The digest,

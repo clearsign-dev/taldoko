@@ -42,7 +42,7 @@ async function exercise(plan, record, desktop) {
   const refused = () => find('.refused') && !find('.payment-summary') && !hash() && $('record').hidden;
   const issue = id => $(id + '-issue');
   const keep = id => issue(id).querySelector('button').click();
-  const walletChecks = async (scope, confirmed) => {
+  const walletChecks = async (scope, confirmed, expectedStop, caution = false) => {
     const computed = hash();
     const different = computed.slice(0, -1) + (computed.endsWith('0') ? '1' : '0');
     const source = confirmed ? 'hash in the Safe record matches' : 'Safe record supplied no hash';
@@ -64,12 +64,23 @@ async function exercise(plan, record, desktop) {
         copied = undefined;
         $('record').click();
         await tick();
+        const problem = status === 'MISMATCH' || status === 'INCOMPLETE';
+        const stop = status === 'MISMATCH' ? 'Wallet hash mismatch · Do not sign'
+          : status === 'INCOMPLETE' ? 'Incomplete wallet hash · Do not sign' : expectedStop;
+        const summary = find('.payment-summary');
+        const held = status === 'MATCH' && (Boolean(stop) || caution);
         check(scope + ' wallet ' + status + ' agrees on screen and in the copy (' + description + ')',
           $('wallet-status').textContent.includes(note) && text().includes(source)
           && copied?.startsWith('Taldoko review — ')
           && copied.includes('Wallet display comparison (manual): ' + status)
           && copied.includes(source) && copied.includes(computed)
-          && (status !== 'MISMATCH' || copied.includes('MISMATCH — Stop. Do not sign.'))
+          && Boolean(find('.cmp-bad')) === problem
+          && Boolean(find('.cmp-hold')) === held
+          && Boolean(find('.cmp-ok')) === (status === 'MATCH' && !held)
+          && (!problem || copied.includes(status + ' — Stop. Do not sign.'))
+          && (!(problem || (status === 'MATCH' && stop)) || $('wallet-status').textContent.includes('Do not sign'))
+          && (stop ? copied.split('\n')[1] === stop : !copied.split('\n')[1].includes('Do not sign'))
+          && (!summary || (stop ? stopFirst(stop, copied) : !summary.querySelector('.payment-stop')))
           && !copied.includes(different) && !copied.includes('g'.repeat(64))
           && !copied.includes('  ' + computed.slice(2).toUpperCase() + '  '));
       }
@@ -77,6 +88,13 @@ async function exercise(plan, record, desktop) {
       delete navigator.clipboard;
     }
     return copied;
+  };
+  const stopFirst = (message, copy) => {
+    const summary = find('.payment-summary[role="status"]');
+    return summary?.firstElementChild?.textContent === message
+      && summary.firstElementChild.offsetHeight > 0
+      && summary.querySelector('h3') === summary.firstElementChild.nextElementSibling
+      && copy.split('\n')[1] === message;
   };
   const list = 'payment-plan';
   const proposal = 'payment-record';
@@ -121,11 +139,35 @@ async function exercise(plan, record, desktop) {
     check('desktop renders complete values, CRITICAL and acknowledgements as text',
       text().includes('CRITICAL') && text().includes('1:TEST_CRITICAL') && hash() === expectedHash
       && text().includes('<b>text</b>') && !find('b') && text().includes('18446744073709551615'));
-    const copied = await walletChecks('desktop', true);
+    const copied = await walletChecks('desktop', true, 'CRITICAL · Do not sign');
     check('a manual match retains the desktop critical warning', copied.includes('1:TEST_CRITICAL'));
+    check('a critical finding leads on screen and in the copy', stopFirst('CRITICAL · Do not sign', copied));
+    const reply = async (severity, changes) => {
+      await compare();
+      window.calls.at(-1).resolve({
+        ...window.reply, changes,
+        candidate: { ...window.reply.candidate, severity, findings: [], mustAcknowledge: [] },
+      });
+      await tick();
+    };
+    await reply('critical', []);
+    check('matching rows cannot remove a critical stop', text().includes('No differences')
+      && stopFirst('CRITICAL · Do not sign', await walletChecks('critical match', true, 'CRITICAL · Do not sign')));
+    await reply('clear', window.reply.changes);
+    check('a difference alone is enough to stop', stopFirst('Do not sign · Check the differences',
+      await walletChecks('difference alone', true, 'Do not sign · Check the differences')));
+    await reply('clear', []);
+    const clean = await walletChecks('matched without findings', true, '');
+    check('an unflagged match has no stale stop or authority to sign',
+      !find('.payment-stop') && !clean.includes('Do not sign') && clean.includes('Agreement cannot authorize signing')
+      && find('.payment-summary').firstElementChild.textContent.includes('No differences'));
+    await reply('warning', []);
+    await walletChecks('warning alone', true, '', true);
+    await reply('unknown', []);
+    check('an unknown candidate severity cannot return a match', refused());
     await compare();
     $('tab-paste').click();
-    window.calls[2].resolve(window.reply);
+    window.calls.at(-1).resolve(window.reply);
     await tick();
     check('leaving payment mode discards a pending comparison and both files',
       cleared() && !$(list).value && !$(proposal).value);
@@ -153,8 +195,11 @@ async function exercise(plan, record, desktop) {
   check('the candidate hash, four rows, BLIND and acknowledgement survive the difference',
     hash() === editedHash && text().includes('BLIND') && text().includes('1:SELECTOR_IS_NOT_BEHAVIOUR')
     && $('out').querySelectorAll('.payment-rows li').length === 4);
-  const copied = await walletChecks('payments', false);
-  check('wallet hash comparison still works', !!find('.cmp-ok'));
+  const copied = await walletChecks('payments', false, 'BLIND · Do not sign');
+  check('a matching hash cannot clear a BLIND warning',
+    !!find('.cmp-hold') && !find('.cmp-ok') && $('wallet-status').textContent.includes('Hash matches. Do not sign.'));
+  check('the changed proposal leads with a stop in the live summary and copy',
+    stopFirst('BLIND · Do not sign', copied) && copied.includes('Verdict: BLIND · Do not sign'));
   check('copied report includes the demo, difference, hash and warning',
     copied?.includes('ENS demo') && copied.includes(editedHash) && !copied.includes(expectedHash)
     && copied.toLowerCase().includes(changed)
@@ -165,9 +210,12 @@ async function exercise(plan, record, desktop) {
     $(list).value === normal(plan) && $(proposal).value === normal(record)
     && text().includes('hash in the Safe record matches') && $('toggle-recipient').textContent === 'Changed recipient' &&
     text().includes('No differences') && !find('.payment-diff') && text().includes('BLIND')
-    && hash() === expectedHash && !find('.cmp-ok') && !$('compare-hash').value);
+    && hash() === expectedHash && !find('.cmp-ok, .cmp-bad, .cmp-hold') && !$('compare-hash').value);
 
-  await walletChecks('original batch', true);
+  const originalCopy = await walletChecks('original batch', true, 'BLIND · Do not sign');
+  check('even a matching wallet hash and payment list lead with a stop in both places',
+    stopFirst('BLIND · Do not sign', originalCopy) && originalCopy.includes('Verdict: BLIND · Do not sign')
+    && originalCopy.includes('No differences in the payment list'));
   $('toggle-recipient').click();
   await tick();
   check('switching back to the demo removes the original hash confirmation',
@@ -235,7 +283,7 @@ async function exercise(plan, record, desktop) {
   check('file import preserves the full u64 chain ID and identifies an absent hash',
     $(list).value === largePlan && find('.payment-summary')?.textContent.includes(large)
     && !!directHash && text().includes('Computed only'));
-  await walletChecks('no proposal hash', false);
+  await walletChecks('no proposal hash', false, 'BLIND · Do not sign');
 
   const previous = [$(list).value, $(proposal).value];
   for (const [id, max] of [[list, 32768], [proposal, 1048576]]) {
@@ -343,7 +391,7 @@ async function exercise(plan, record, desktop) {
   await tick();
   check('single-record Bybit review remains available', /do not sign/i.test(text())
     && text().includes('SAFE_DELEGATECALL') && !find('.payment-summary'));
-  const single = await walletChecks('single record', true);
+  const single = await walletChecks('single record', true, 'CRITICAL · Do not sign');
   check('single-record copy retains the original warning', single.includes('SAFE_DELEGATECALL'));
   check('the copied sample identifies itself', single.includes('Example · Bybit, 21 February 2025'));
   const example = $('history').querySelector('button');
@@ -376,9 +424,18 @@ async function checkLayout({ check, evaluate, send }) {
   // Clicking a clipped button can scroll it into view and conceal the bug.
   // Wheel over the column header and hit-test both ends of each control.
   const checkScroll = async (label, last) => {
-    await evaluate("window.scrollTo(0, 0); document.querySelector('.left').scrollTop = 0");
-    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 45, y: 140, deltaX: 0, deltaY: 420 });
-    check(label, await waitFor(`document.querySelector('.left').scrollTop > 0
+    // Font metrics and wrapping change the distance to the final entry.
+    // Measure the whole range but still require an actual wheel event to
+    // reach it. Overflow hidden, clipped panels and covered buttons fail.
+    const distance = await evaluate(`(() => {
+      window.scrollTo(0, 0);
+      const column = document.querySelector('.left');
+      column.scrollTop = 0;
+      return column.scrollHeight - column.clientHeight;
+    })()`);
+    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 45, y: 140, deltaX: 0, deltaY: distance });
+    check(label, distance > 0 && await waitFor(`document.querySelector('.left').scrollTop > 0
+      && Math.abs(document.querySelector('.left').scrollTop - ${distance}) <= 1
       && ['#review', '#clear', '${last}'].every(selector => {
         const node = document.querySelector(selector);
         if (!node) return false;

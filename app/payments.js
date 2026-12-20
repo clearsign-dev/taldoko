@@ -74,7 +74,8 @@ async function runPayments(mine) {
       render(report);
       return;
     }
-    if (!report.candidate?.ok || !Array.isArray(report.changes) || !Array.isArray(report.payments)
+    if (!report.candidate?.ok || !["critical", "blind", "warning", "clear"].includes(report.candidate.severity)
+        || !Array.isArray(report.changes) || !Array.isArray(report.payments)
         || typeof report.chainId !== "string" || !/^[1-9][0-9]*$/.test(report.chainId)) {
       throw new Error("Incomplete payment review. Check the application build.");
     }
@@ -93,7 +94,7 @@ function paymentSummary(report) {
   const rows = report.payments.length;
   const demo = paymentInputs.some(input => input.demo) ? "ENS demo · " : "";
   return [
-    count ? count + (count === 1 ? " difference" : " differences") + " · Do not sign" : "No differences",
+    count ? count + (count === 1 ? " difference" : " differences") : "No differences in the payment list",
     demo + "Chain " + report.chainId + " · " + rows + (rows === 1 ? " payment" : " payments"),
   ];
 }

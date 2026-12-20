@@ -35,7 +35,9 @@ Choose **Payment list** and **Try ENS demo**. The first address ends in 6 on
 the list and 7 in the test proposal. The edited copy omits the original hash.
 Compare the full addresses, all four transfers and the computed hash.
 Choose **Original batch**. The rows now match and the hash agrees with the
-public record. **BLIND** remains. Both files come from the same public record.
+public record. Both results start with **BLIND · Do not sign**. Look for
+the same warning below the timestamp in **Copy record**. A match here
+only shows that two files from the same source agree.
 An independent review starts with a separate, authenticated list.
 [See the expected hashes](../app/README.md#try-the-payment-comparison).
 

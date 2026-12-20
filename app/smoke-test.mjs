@@ -130,6 +130,11 @@ try {
   check('startup explains the wallet check and points to Payment list', await evaluate(`
     /hash.*wallet.*Payment list/.test(document.getElementById('paste-help').innerText)`));
 
+  check('the first screen limits the preview to public examples and shows how to try payments', await evaluate(`
+    document.querySelector('.tag').innerText.includes('Public examples only')
+    && !document.querySelector('.example-flag').innerText.includes('Paste your own')
+    && /Payment list.*Try ENS demo/.test(document.getElementById('paste-help').innerText)`));
+
   check('the automatic example does not record a review', await evaluate(
     "document.getElementById('history-panel').hidden && document.getElementById('history').childElementCount === 0"));
 
