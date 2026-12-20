@@ -424,9 +424,18 @@ async function checkLayout({ check, evaluate, send }) {
   // Clicking a clipped button can scroll it into view and conceal the bug.
   // Wheel over the column header and hit-test both ends of each control.
   const checkScroll = async (label, last) => {
-    await evaluate("window.scrollTo(0, 0); document.querySelector('.left').scrollTop = 0");
-    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 45, y: 140, deltaX: 0, deltaY: 420 });
-    check(label, await waitFor(`document.querySelector('.left').scrollTop > 0
+    // Font metrics and wrapping change the distance to the final entry.
+    // Measure the whole range but still require an actual wheel event to
+    // reach it. Overflow hidden, clipped panels and covered buttons fail.
+    const distance = await evaluate(`(() => {
+      window.scrollTo(0, 0);
+      const column = document.querySelector('.left');
+      column.scrollTop = 0;
+      return column.scrollHeight - column.clientHeight;
+    })()`);
+    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 45, y: 140, deltaX: 0, deltaY: distance });
+    check(label, distance > 0 && await waitFor(`document.querySelector('.left').scrollTop > 0
+      && Math.abs(document.querySelector('.left').scrollTop - ${distance}) <= 1
       && ['#review', '#clear', '${last}'].every(selector => {
         const node = document.querySelector(selector);
         if (!node) return false;
