@@ -16,6 +16,7 @@ The release checks reject a mismatched mobile package, lockfile or Expo version.
   names, app IDs and machine-readable review formats stay compatible.
 - The desktop reviewer fits the available screen before centering. On a
   1024-pixel display the left edge could previously open off screen.
+  On macOS, reopening the app now accounts for the title bar and Dock.
   Linux desktop menus now list Taldoko under Utilities.
 - On Windows, uninstall ClearSign before installing Taldoko. The MSI now
   stops before an upgrade that would leave broken ClearSign shortcuts.

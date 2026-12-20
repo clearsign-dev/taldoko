@@ -15,6 +15,9 @@
 
 use serde_json::{Value, json};
 
+#[cfg(any(target_os = "macos", test))]
+mod window_fit;
+
 /// Review a Safe transaction given as JSON.
 ///
 /// `chain_id` of 0 means the file must say. `version` is 0 for "work it out
@@ -61,7 +64,19 @@ fn build_info() -> Value {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.setup(|app| {
+        use tauri::Manager;
+
+        if let Some(window) = app.get_webview_window("main") {
+            if let Err(error) = window_fit::fit(&window) {
+                eprintln!("Could not adjust the initial window: {error}");
+            }
+        }
+        Ok(())
+    });
+    builder
         .invoke_handler(tauri::generate_handler![
             review_transaction,
             check_payments,
