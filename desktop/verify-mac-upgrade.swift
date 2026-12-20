@@ -42,21 +42,33 @@ final class DesktopUpgradeTests: XCTestCase {
         let established = try XCTUnwrap(running.first)
         do {
             try require(app.windows.firstMatch.waitForExistence(timeout: 12), "Missing app window")
-            if name == "Taldoko" {
+            func measureWindow(_ when: String) throws -> Bool {
+                guard name == "Taldoko" else { return true }
                 let frame = app.windows.firstMatch.frame
                 // XCTest uses the top left as its origin. Convert the visible screen rectangle.
                 let screen = try XCTUnwrap(NSScreen.screens.first)
                 let available = screen.visibleFrame
                 let workArea = CGRect(x: available.minX, y: screen.frame.maxY - available.maxY,
                                       width: available.width, height: available.height)
-                print("Taldoko QA: window", frame, "work area", workArea)
-                try require(frame.width >= 360 && frame.height >= 360 &&
-                            workArea.insetBy(dx: -2, dy: -2).contains(frame),
-                            "New window extends outside the visible work area")
+                print("Taldoko QA: window", when, frame, "work area", workArea)
+                return frame.width >= 360 && frame.height >= 360 &&
+                    workArea.insetBy(dx: -2, dy: -2).contains(frame)
             }
+            _ = try measureWindow("launch")
             try until("No built-in example") { self.contains(app, "DO NOT SIGN") }
             print("Taldoko QA: \(stage) reached the built-in public review")
+            // A newly opened window can still be resizing before WebKit has even painted.
+            // Require a sustained fit with the public review visible and verify it again after use.
+            var framesInBounds = 0
+            for _ in 0..<12 {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+                framesInBounds = try measureWindow("loaded") ? framesInBounds + 1 : 0
+                if framesInBounds >= 3 { break }
+            }
+            try require(framesInBounds >= 3, "Window does not settle inside the work area")
             try body(app)
+            let fits = try measureWindow("after interaction")
+            try require(fits, "Window extends outside the visible work area after use")
         } catch {
             if let root = try? app.windows.firstMatch.snapshot() {
                 let rows = collect(root)

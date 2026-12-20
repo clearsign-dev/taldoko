@@ -64,7 +64,7 @@ jobs:
           shasum -a256 -c pinned.txt
           touch public-examples-only
 
-      - name: Check the Mac replacement, scrolling history into view on shorter displays
+      - name: Measure window fit on launch, during review and after interaction
         shell: bash
         run: |
           set -euo pipefail
