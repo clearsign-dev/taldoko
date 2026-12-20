@@ -100,7 +100,8 @@ A zero exit code can still include warnings.
 - **Evaluation.** In a [historical sample](docs/18-payment-benchmark.md),
   1,773 of 10,851 Safe records fit payment comparison, including 215 batches.
   The test used reconstructed lists. It cannot establish whether a team would
-  catch a mistake or save time. See the [pilot plan](docs/14-pilot-evaluation.md).
+  catch a mistake or save time. The [installer evaluation plan](docs/14-pilot-evaluation.md)
+  describes a separate future test.
 - **Independent review.** The [comparison APIs await independent human review](docs/19-independent-review.md).
   The experimental signer and seL4 platform have been tested in emulation only.
   See [verification status](docs/03-verification-status.md) and [release readiness](docs/13-release-readiness.md).
@@ -110,6 +111,11 @@ A zero exit code can still include warnings.
 Start with [supported formats](docs/10-what-is-supported.md), the
 [embedding guide](docs/16-embedding.md), [benchmarks](docs/11-benchmarks.md),
 [review package](docs/05-review-package.md) or [build and test instructions](CONTRIBUTING.md).
+
+[Request a public exercise](https://github.com/clearsign-dev/taldoko/issues/new?template=pilot-interest.yml)
+if you want a reply on GitHub. Choose a type of example only. Your username
+and issue will be public. You can also [try the example](https://clearsign-dev.github.io/clearsign.dev/#review)
+without an issue, a wallet or a download.
 
 [Report ordinary bugs](https://github.com/clearsign-dev/taldoko/issues/new/choose)
 with a public example. [Report vulnerabilities privately](https://github.com/clearsign-dev/taldoko/security/advisories/new)

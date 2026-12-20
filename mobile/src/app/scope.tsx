@@ -1,9 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BrandHeader } from '../components/BrandHeader';
 import { useColors } from '../theme';
+
+// Keep this destination independent of the route, clipboard and review state.
+const privacyUrl = 'https://clearsign-dev.github.io/clearsign.dev/privacy/';
 
 const checks = [
   ['Recomputes the Safe signing hash', 'The hash is a fingerprint of the fields you would sign. Taldoko calculates it from those fields.'],
@@ -21,6 +25,16 @@ const boundaries = [
 
 export default function ScopeScreen() {
   const colors = useColors();
+  const [linkFailed, setLinkFailed] = useState(false);
+  async function openPrivacy() {
+    setLinkFailed(false);
+    try {
+      await Linking.openURL(privacyUrl);
+    } catch {
+      setLinkFailed(true);
+    }
+  }
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.paper }]} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.scroll}>
@@ -41,8 +55,29 @@ export default function ScopeScreen() {
             ))}
           </View>
 
-          <Text style={[styles.sectionTitle, { color: colors.ink }]}>Your data</Text>
-          <Text style={[styles.rowDetail, { color: colors.inkSoft }]}>The reviewer processes inputs on this device. Importing uses the system picker and may create a temporary copy. Clipboard sync, keyboards, screenshots, backups and external file providers have their own settings. Clear removes the on-screen review. It cannot guarantee memory erasure. Never paste keys, recovery words or private payment lists.</Text>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.ink }]}>Your data</Text>
+          <Text style={[styles.rowDetail, { color: colors.inkSoft }]}>Taldoko checks records on this device. It does not upload them or save a review history. Never paste keys, recovery words or private lists.</Text>
+          <Text style={[styles.rowDetail, { color: colors.inkSoft }]}>Paste reads the clipboard when you tap it. Import may download a file and make a temporary copy. Taldoko tries to delete its copy, but a failed or interrupted import can leave one behind.</Text>
+          <Text style={[styles.rowDetail, { color: colors.inkSoft }]}>Use Clear on each screen. Clearing cannot erase the original file or guarantee memory erasure. Keyboards, clipboard sync, backups, screenshots and file providers have their own settings.</Text>
+          <View style={[styles.policy, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+            <Text style={[styles.rowDetail, { color: colors.inkSoft }]}>The link opens a public web page. The site host can see your IP address. The link contains no review data.</Text>
+            <Pressable
+              // A web Pressable with role="link" has no href, so Enter does nothing.
+              accessibilityRole={Platform.OS === 'web' ? 'button' : 'link'}
+              accessibilityLabel="Privacy policy"
+              accessibilityHint="Opens the public website in your browser"
+              onPress={openPrivacy}
+              style={styles.link}
+            >
+              <Text style={[styles.linkText, { color: colors.accent }]}>Privacy policy ↗</Text>
+            </Pressable>
+            {linkFailed && (
+              <View>
+                <Text accessibilityRole="alert" style={[styles.rowTitle, { color: colors.warning }]}>Could not open the browser. You can read the policy at</Text>
+                <Text selectable style={[styles.rowDetail, { color: colors.ink }]}>{privacyUrl}</Text>
+              </View>
+            )}
+          </View>
           <Text style={[styles.sectionTitle, { color: colors.ink }]}>Boundaries</Text>
           <View style={[styles.boundaryPanel, { backgroundColor: colors.warningMuted, borderColor: colors.warning }]}>
             {boundaries.map((boundary) => (
@@ -72,6 +107,9 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 15, fontWeight: '700', letterSpacing: 0 },
   rowDetail: { fontSize: 13, lineHeight: 19, marginTop: 4 },
   sectionTitle: { fontSize: 18, fontWeight: '700', letterSpacing: 0, marginTop: 28 },
+  policy: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 15, paddingVertical: 10, marginTop: 12 },
+  link: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start', maxWidth: '100%' },
+  linkText: { fontSize: 16, fontWeight: '600', textDecorationLine: 'underline' },
   boundaryPanel: { borderLeftWidth: 4, borderRadius: 8, borderWidth: 1, gap: 12, marginTop: 10, padding: 15 },
   boundaryRow: { alignItems: 'flex-start', flexDirection: 'row', gap: 9 },
   bullet: { borderRadius: 3, height: 6, marginTop: 7, width: 6 },

@@ -61,6 +61,14 @@ test('flow and instructions match the configured app IDs and Scope version', () 
   assert.ok(guide.includes(footer), footer);
 });
 
+test('Scope and the store and device checklists point to one public policy', () => {
+  const policy = 'https://clearsign-dev.github.io/clearsign.dev/privacy/';
+  for (const file of ['../src/app/scope.tsx', '../README.md', '../store/README.md', '../store/review-notes.md', 'README.md']) {
+    assert.ok(read(file).includes(policy), file);
+  }
+  assert.ok(read('evidence.md').includes('Privacy policy'));
+});
+
 test('bundled example matches the public fixture and both full hashes are documented', () => {
   assert.equal(fixture, read('../../signing-core/crates/clearsign-cli/tests/fixtures/bybit-safe-tx.json'));
   const ens = JSON.parse(read('../../signing-core/crates/clearsign-api/examples/safe-250.json'));

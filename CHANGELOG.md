@@ -30,6 +30,9 @@ The release checks reject a mismatched mobile package, lockfile or Expo version.
   can stage an unsigned draft. It cannot publish a production build.
 - Updated the four Rust lockfiles. Dependency checks reject yanked packages
   and stop if Cargo cannot verify the optional dependency exception.
+- The mobile Scope screen explains data handling offline and links to the
+  [privacy policy](https://clearsign-dev.github.io/clearsign.dev/privacy/).
+  Only tapping the link asks the browser to open the page.
 
 ### Safe payout review
 

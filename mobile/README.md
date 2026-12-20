@@ -35,6 +35,12 @@ Confirming a draft never submits it.
 
 ## Privacy
 
+**Scope** explains data handling offline. Tap **Privacy policy** to open the
+[public page](https://clearsign-dev.github.io/clearsign.dev/privacy/) in a browser.
+This optional action passes a fixed HTTPS address with no input data. The
+site host may receive normal web request information such as the IP address.
+Reviewing a transaction never opens the page.
+
 No review history is intentionally stored. Use Clear on each screen. Removing
 the current review cannot guarantee memory erasure. A paste, keyboard or
 external file provider can have its own sync and logging behavior. The system

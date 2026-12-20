@@ -1,8 +1,12 @@
 # Pilot evaluation record
 
-Use one copy per team and tested release. This is a proposed evaluation protocol,
-not evidence that a pilot has happened. Do not submit keys, seed phrases, private
-transaction records or customer identities to public issues.
+This plan is for a future test of an installed app. The current unsigned
+downloads predate payment comparison. To try the browser reviewer today,
+[use the public example](https://clearsign-dev.github.io/clearsign.dev/#review).
+It requires no download or contact details.
+
+Use one copy per team and tested release. This plan records no completed pilot.
+Keep keys, seed phrases, private records and customer identities out of issues.
 
 ## Scope and agreement
 

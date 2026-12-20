@@ -24,7 +24,7 @@ function compile(file) {
     return exports;
   };
 }
-const screen = { review: compile('app/index.tsx'), payments: compile('app/payments.tsx') };
+const screen = { review: compile('app/index.tsx'), payments: compile('app/payments.tsx'), scope: compile('app/scope.tsx') };
 const form = compile('core/useDraftForm.ts');
 const notice = compile('components/DraftNotice.tsx');
 const { ImportError } = compile('core/importFile.ts')({ 'expo-document-picker': {}, 'expo-file-system': {} });
@@ -39,6 +39,7 @@ function mount(name, platform = 'ios') {
     pick: () => { throw Error('unexpected picker'); },
     paste: () => { throw Error('unexpected clipboard'); },
     engine: async () => ({ ok: true }),
+    open: () => { throw Error('unexpected browser launch'); },
   };
   const submit = (...args) => {
     calls.push(args);
@@ -55,6 +56,7 @@ function mount(name, platform = 'ios') {
     },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': {
+      Linking: { openURL: (...args) => io.open(...args) },
       ActivityIndicator: 'ActivityIndicator', Pressable: 'Pressable', TextInput: 'TextInput', Text: 'Text',
       ScrollView: 'ScrollView', View: 'View', KeyboardAvoidingView: 'KeyboardAvoidingView',
       Keyboard: { dismiss() {} }, StyleSheet: { create: styles => styles }, Platform: { OS: platform },
@@ -85,7 +87,7 @@ function mount(name, platform = 'ios') {
       if (Array.isArray(node)) return node.forEach(visit);
       if (!node?.props) return;
       nodes.push(node);
-      if (node.type === 'ScrollView') node.props.ref.current = scroll;
+      if (node.type === 'ScrollView' && name !== 'scope') node.props.ref.current = scroll;
       visit(node.props.children);
     }
     visit(Screen());
@@ -116,6 +118,41 @@ function mount(name, platform = 'ios') {
     flush: () => frames.splice(0).forEach(callback => callback()),
   };
 }
+
+test('Scope only hands the fixed policy address to the browser on request', async () => {
+  const address = 'https://clearsign-dev.github.io/clearsign.dev/privacy/';
+  const label = 'Privacy policy';
+  for (const platform of ['android', 'ios', 'web']) {
+    const app = mount('scope', platform);
+    const launches = [];
+    app.io.open = async (...args) => launches.push(args);
+    assert.ok(app.shows('Use Clear on each screen'));
+    assert.equal(app.control(label).accessibilityRole, platform === 'web' ? 'button' : 'link');
+    assert.deepEqual(launches, []);
+    await app.tap(label);
+    assert.deepEqual(launches, [[address]]);
+    assert.equal(app.shows('Could not open'), false);
+    assert.deepEqual(app.calls, []);
+  }
+});
+
+test('Scope keeps the offline explanation and a safe fallback if the browser is unavailable', async () => {
+  const app = mount('scope');
+  for (const fail of [
+    () => { throw Error('sensitive system message'); },
+    async () => { throw Error('sensitive system message'); },
+  ]) {
+    app.io.open = fail;
+    await app.tap('Privacy policy');
+    assert.ok(app.shows('Could not open the browser'));
+    assert.ok(app.shows('https://clearsign-dev.github.io/clearsign.dev/privacy/'));
+    assert.ok(app.shows('Paste reads the clipboard'));
+    assert.equal(app.shows('sensitive system message'), false);
+    app.io.open = async () => {};
+    await app.tap('Privacy policy');
+    assert.equal(app.shows('Could not open'), false);
+  }
+});
 
 const tx = 'Safe transaction JSON', list = 'Payment list JSON', record = 'Proposed Safe JSON';
 const importList = 'Import 01   Payment list', importRecord = 'Import 02   Safe proposal';

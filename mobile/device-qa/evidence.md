@@ -27,6 +27,8 @@ Exclude serials, device IDs, account names, private records and keys.
 - Full public ENS hash, agreement with the original batch and unchanged hash after editing only the list —
 - Automation outcome and first failing step, if run —
 - Failure steps, expected vs observed, redacted screenshot names or notes —
+- Scope data explanation readable offline at large text — NOT RUN
+- After offline cases and clearing both screens, Privacy policy opened the expected public address without a query or fragment — NOT RUN
 - Overall outcome and any untested checks —
 
 Require A–D, F and G on this physical device. Record E separately.

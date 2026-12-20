@@ -45,6 +45,15 @@ and the footer `Mobile evaluation build 0.1.8 · Review API v1`. Return to **Rev
 Expect an empty `Paste Safe transaction JSON` editor, **Chain ID** `1`, **Safe domain**
 `Auto`, a disabled **Review transaction** and `The exact review appears here`.
 
+On **Scope**, check that **Your data** and **Privacy policy** are readable
+offline at the largest text size. Do the online link check only after you
+complete all offline cases and clear both screens. On a clean test device,
+tap the link and verify the browser opens exactly
+`https://clearsign-dev.github.io/clearsign.dev/privacy/` without a query or fragment.
+Confirm the page loads. If no browser can open it, check the address is shown
+and record the missing online check. An offline browser error is different
+from a failure to open the browser.
+
 **B · Public Bybit example.** Tap **Example** (accessibility label
 `Load attack example`). Check that the [bundled record](../assets/fixtures/bybit-safe-tx.json)
 loads without a verdict. Tap **Review transaction**. On narrow screens the app

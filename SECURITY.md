@@ -1,14 +1,15 @@
 # Reporting a vulnerability
 
-Use GitHub's private advisory form:
-**[Report a vulnerability](https://github.com/clearsign-dev/taldoko/security/advisories/new)**
-— on the repository, under Security → Advisories. It is private until we publish
-it together, and it keeps the whole exchange in one place.
+[Report a vulnerability privately](https://github.com/clearsign-dev/taldoko/security/advisories/new).
+Use this form for the apps, engine, builds and [website](https://github.com/clearsign-dev/clearsign.dev),
+including the browser reviewer. If you are unsure which part is affected, send
+one report here. Include the version or page, what happened and how it could
+affect a user. Use public or synthetic examples. Omit keys, recovery phrases,
+confidential records and personal information.
 
-Please don't open a public issue for a security problem, and please don't put
-one in a pull request description. If the advisory form is not working for you
-for any reason, open a normal issue saying only that you have something to
-report, with no detail, and we will find another channel.
+Keep security details out of public issues and pull requests. If the form
+fails, open an issue asking for a private reporting channel. Leave out the
+affected component and all details of the problem.
 
 ## What to expect
 
@@ -91,13 +92,14 @@ These are real, and reporting them tells me nothing new:
 
 ## Scope
 
-In scope: everything in this repository — the Rust workspace under
-`signing-core/`, the seL4 and image work under `platform/`, the desktop
-application under `desktop/`, and the build and release workflows.
+This policy covers everything in this repository, including the Rust workspace,
+desktop and mobile apps, experimental signing platform, builds and releases.
 
-Out of scope: the website, which lives in its own repository and is a static
-export with no server and no analytics — report anything there against
-[clearsign.dev](https://github.com/clearsign-dev/clearsign.dev) instead.
+The website has [its own security policy](https://github.com/clearsign-dev/clearsign.dev/blob/main/SECURITY.md)
+and uses the same private form. Report a misleading web comparison privately
+even if you cannot tell whether the problem is in the page or the engine.
+Use [website issues](https://github.com/clearsign-dev/clearsign.dev/issues) for
+ordinary layout or documentation bugs that have no security impact.
 
 A compromised transaction-producing computer or untrusted Linux guest is an
 in-scope adversary. Malicious input, guest-to-signer boundary violations and

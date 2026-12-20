@@ -1,12 +1,13 @@
-name: Pilot interest
+name: Request a public exercise
 description: Try a Safe payment review with public examples.
-title: "Safe payout pilot"
+title: "Safe payment exercise"
 labels: ["pilot"]
 body:
   - type: markdown
     attributes:
       value: |
-        **This issue and your GitHub username will be public.** You can also
+        **This issue and your GitHub username will be public.** The exercise
+        needs no installation. You can also
         [try the example](https://clearsign-dev.github.io/clearsign.dev/#review)
         without opening an issue.
 

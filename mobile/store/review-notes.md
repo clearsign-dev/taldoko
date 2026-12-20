@@ -4,7 +4,9 @@ Owner checklist — rehearse on the submission build, enter a monitored review c
 
 ## Access and purpose
 
-All functions are available without login, payment, wallet, external hardware or a live service. Both built-in examples work offline.
+All review functions work without login, payment, wallet, external hardware or a live service. Both built-in examples work offline.
+
+Scope explains data handling offline. Tap Privacy policy to open the [public page](https://clearsign-dev.github.io/clearsign.dev/privacy/) in a browser. That optional page requires internet access. The link includes no review inputs.
 
 The bundled Rust engine checks supported Safe transaction records locally. Taldoko holds no keys, reads no balances and cannot sign, send, exchange or store assets. It computes a hash from record fields. It cannot authenticate the source, verify signatures or predict contract execution.
 
