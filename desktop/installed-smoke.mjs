@@ -177,6 +177,9 @@ try {
       true, 'the installed payment review fits without horizontal scrolling');
     const text = await output();
     assert.match(text, /BLIND/);
+    assert.equal(await evaluate(`return document.querySelector(
+      '#out .payment-summary[role="status"] > :first-child')?.innerText;`),
+      'BLIND · Do not sign', 'the stop comes before the count on both proposals');
     assert.match(text, /1:SELECTOR_IS_NOT_BEHAVIOUR/);
     const hash = await evaluate('return document.querySelector("#out .hash").textContent');
     const original = label === 'No differences';

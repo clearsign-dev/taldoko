@@ -1,6 +1,12 @@
 # Review a Safe payout
 
-Open the [web example](https://clearsign-dev.github.io/clearsign.dev/#review) or try a source build of the [desktop](../app/README.md) or [mobile](../mobile/README.md) reviewer. Each compares the same four payments. The first address ends in **6** on the list and **7** in a test copy of the proposal. The copy omits the original hash. Choose **Original batch** to restore the public proposal. Both results show **BLIND**.
+Use public examples only. Each version has the same four payments. Pick one place to start.
+
+- In the [web example](https://clearsign-dev.github.io/clearsign.dev/#review), choose **Changed recipient**.
+- In a [desktop or standalone build](../app/README.md), choose **Payment list**, then **Try ENS demo**.
+- In a [mobile build](../mobile/README.md), choose **Payments**, then **Try ENS example**.
+
+The first address ends in **6** on the list and **7** in a test copy of the proposal. The copy omits the original hash. Choose **Original batch** to restore the public proposal. All four rows now agree. **BLIND means stop in both cases.** Taldoko can read the payment details but cannot establish what the token contract will do.
 
 [Run the payment benchmark](18-payment-benchmark.md) to check the compiled WebAssembly interface against the example and generated variations.
 

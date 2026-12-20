@@ -1,5 +1,7 @@
 # Taldoko standalone and desktop reviewers
 
+**Preview. Use public examples only.**
+
 Taldoko calculates the Safe transaction hash so you can compare it with your
 wallet display. **Payment list** checks who gets paid, which token they receive
 and the raw amount of each transfer. Neither reviewer signs transactions.
@@ -28,8 +30,10 @@ the native app to include the updated viewer and payment command.
 3. Choose **Original batch**. Expect **No differences**. The computed hash
    matches the one in the public record,
    `0xa2fd32d2dc43d5d94e48be271926631f70b7065cd778c6a5fe91af47684b9beb`.
-   Both cases retain **BLIND** and `1:SELECTOR_IS_NOT_BEHAVIOUR`. The comparison
-   cannot establish intent or contract behaviour. Do not sign.
+   Both cases start with **BLIND · Do not sign** in the comparison and repeat it
+   immediately below the timestamp in **Copy record**. The finding
+   `1:SELECTOR_IS_NOT_BEHAVIOUR` remains even after a wallet hash match.
+   The comparison cannot establish intent or contract behaviour.
 
 Clear any existing inputs to enable the demo.
 
@@ -102,7 +106,10 @@ WebView or constitute independent human review.
   wallet screen by eye. The Safe record hash and **Wallet display hash** are
   checked separately against the computed hash. **Copy record** includes the
   manual check status (unentered, incomplete, match or mismatch) and omits the
-  pasted wallet text. A match leaves all warnings in force.
+  pasted wallet text. A match leaves all warnings in force. If a row differs
+  or the verdict is BLIND or CRITICAL, the match still says **Do not sign**.
+  A mismatched or incomplete wallet hash also puts a stop at the top of the
+  payment comparison and in the copy.
 - Severity is shown in shape and colour as well as words, so a CRITICAL cannot
   be skimmed past.
 - The acknowledgement tokens are printed exactly as a signing device will want

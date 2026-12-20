@@ -174,6 +174,7 @@
   .compare label { font-weight: 600; }
   .cmp-note { font-weight: 500; color: var(--ink-soft); }
   .cmp-ok { color: var(--clear); }
+  .cmp-hold { color: var(--caution); }
   .cmp-bad { color: var(--critical); }
 
   table.fields { width: 100%; border-collapse: collapse; font-size: 13.5px; }
@@ -236,6 +237,8 @@
   #out:empty { padding: 8px; }
   #result-panel .head { flex-wrap: wrap; gap: 4px 12px; padding-block: 5px; }
   .head-actions { font-size: 12px; color: var(--ink-soft); }
+  .payment-summary .payment-stop { flex-basis: 100%; color: var(--critical); font-size: 18px; }
+  .payment-summary .payment-stop.blind { color: var(--caution); }
   .payment-summary h3 { font-size: 18px; }
   .payment-summary.changed h3 { color: var(--critical); }
   .payment-summary .note { font-variant-numeric: tabular-nums; }
@@ -318,7 +321,7 @@
       </svg>
       <div class="brand-text">
         <h1>Taldoko</h1>
-        <span class="tag">Review Safe transactions and payments</span>
+        <span class="tag">Preview · Public examples only</span>
       </div>
     </div>
     <div class="top-right">
@@ -351,7 +354,7 @@
           </div>
 
           <div id="pane-paste" role="tabpanel" aria-labelledby="tab-paste" hidden>
-            <p id="paste-help" class="note">Compare the computed Safe hash with your wallet display. Use <b>Payment list</b> to check who gets paid.</p>
+            <p id="paste-help" class="note">Compare the computed Safe hash with a trusted wallet display. To try four payments, choose <b>Payment list</b>, then <b>Try ENS demo</b>.</p>
             <label class="field" for="json">
               Transaction JSON from Safe{Wallet}
               <textarea id="json" aria-describedby="paste-help" autocomplete="off" spellcheck="false" placeholder='{ "safe": "0x…", "to": "0x…", "value": "0", "data": "0x…", "operation": 0, "nonce": 12, "safeTxHash": "0x…" }'></textarea>
@@ -437,7 +440,7 @@
   </div>
 
   <footer>
-    <span><b>Never enter a recovery phrase or private key.</b> Use Taldoko for a second opinion on a computer you trust. Check the full hash on your hardware wallet before signing.</span>
+    <span><b>Never enter a recovery phrase or private key.</b> Use public examples only. This preview cannot authorize a payment.</span>
     <span>One external security review found ten issues. The team fixed all ten. The fixes have not had an independent review.</span>
     <span id="version-line"></span>
   </footer>
@@ -469,9 +472,10 @@ function groupedHash(hex) {
   return box;
 }
 
+const BLIND_STOP = "BLIND · Do not sign";
 const VERDICTS = {
   critical: ["v-critical", "DO NOT SIGN", "Do not sign this", "This transaction could give away control, move funds or make an irreversible change. Check every CRITICAL finding against what you intended."],
-  blind: ["v-caution", "CANNOT READ", "Part of this could not be read", "Stop. Taldoko could not interpret part of the transaction. The data alone cannot tell you what the contract will do."],
+  blind: ["v-caution", "BLIND", "Do not sign", "Taldoko could not interpret part of the transaction. The data alone cannot tell you what the contract will do."],
   warning: ["v-caution", "READ FIRST", "Read the warnings first", "Check each warning before you proceed. The transaction data alone cannot tell you what the contract will do."],
   clear: ["v-clear", "NOTHING FLAGGED", "No issues flagged in the decoded fields", "This does not prove the transaction is safe or predict what the contract will do. Check the details and compare the full hash with your co-signers."],
 };
@@ -488,10 +492,19 @@ function walletStatus(value, computed) {
 
 const walletNotes = {
   unentered: "Compare the full hash with your hardware wallet.",
-  incomplete: "Incomplete. Enter all 64 hexadecimal digits, with or without 0x.",
+  incomplete: "Incomplete. Do not sign. Enter all 64 hexadecimal digits, with or without 0x.",
   match: "The hash you entered matches. All warnings still apply.",
   mismatch: "Wallet hash mismatch. Stop. Do not sign.",
 };
+
+// Comparing a digest cannot clear a difference or explain a contract.
+function reviewStop(result, payment, comparison) {
+  if (comparison === "mismatch") return "Wallet hash mismatch · Do not sign";
+  if (comparison === "incomplete") return "Incomplete wallet hash · Do not sign";
+  if (result.severity === "blind") return BLIND_STOP;
+  if (result.severity === "critical") return "CRITICAL · Do not sign";
+  return payment?.changes.length ? "Do not sign · Check the differences" : "";
+}
 
 function domainLabel(result) {
   // API v1 uses a single identifier for the shared legacy signing format.
@@ -523,14 +536,24 @@ function render(result, { example, payment } = {}) {
   if (example) {
     const flag = el("div", "example-flag");
     flag.append(el("strong", null, "Example."));
-    flag.append(el("span", null, "This Safe transaction was part of the Bybit attack on 21 February 2025. Paste your own record to review it."));
+    flag.append(el("span", null, "This Safe transaction was part of the Bybit attack on 21 February 2025. Use only public records in this preview."));
     out.append(flag);
+  }
+
+  let summary;
+  function updateStop(stop) {
+    if (!summary) return;
+    const current = summary.querySelector(".payment-stop");
+    if (current?.textContent === stop) return;
+    current?.remove();
+    if (stop) summary.prepend(el("strong", stop === BLIND_STOP ? "payment-stop blind" : "payment-stop", stop));
   }
 
   if (payment) {
     const [heading, context] = paymentSummary(payment);
-    const summary = el("div", payment.changes.length ? "payment-summary changed" : "payment-summary");
+    summary = el("div", payment.changes.length ? "payment-summary changed" : "payment-summary");
     summary.setAttribute("role", "status");
+    updateStop(reviewStop(result, payment, "unentered"));
     summary.append(el("h3", null, heading), el("span", "note", context));
     out.append(summary);
   }
@@ -538,9 +561,9 @@ function render(result, { example, payment } = {}) {
   const verdict = el("div", "verdict " + cls);
   verdict.append(el("span", "mark", payment ? result.severity.toUpperCase() : mark));
   const vtext = el("div");
-  vtext.append(el("h3", null, payment && result.severity === "blind" ? "Contract behaviour is unverified" : title));
+  vtext.append(el("h3", null, payment && result.severity === "blind" ? "What the list can’t tell you" : title));
   vtext.append(el("p", null, payment && result.severity === "blind"
-    ? "Even matching payments cannot prove what a token contract will do or authorize signing." : sub));
+    ? "Taldoko can read the payment details. It can’t confirm how the token contract will move the funds. A match never authorizes signing." : sub));
   verdict.append(vtext);
   out.append(verdict);
   if (payment?.changes.length) out.append(paymentDifferences(payment));
@@ -571,9 +594,15 @@ function render(result, { example, payment } = {}) {
   input.setAttribute("aria-describedby", verdictNote.id);
   input.addEventListener("input", () => {
     const status = walletStatus(input.value, result.hash);
-    verdictNote.textContent = walletNotes[status];
-    verdictNote.classList.toggle("cmp-ok", status === "match");
-    verdictNote.classList.toggle("cmp-bad", status === "mismatch");
+    const stop = reviewStop(result, payment, status);
+    updateStop(stop);
+    const match = status === "match";
+    const hold = match && (stop !== "" || result.severity !== "clear");
+    verdictNote.textContent = match && stop
+      ? "Hash matches. Do not sign. All warnings still apply." : walletNotes[status];
+    verdictNote.classList.toggle("cmp-ok", match && !hold);
+    verdictNote.classList.toggle("cmp-hold", hold);
+    verdictNote.classList.toggle("cmp-bad", status === "mismatch" || status === "incomplete");
     if (document.activeElement === input) cmp.scrollIntoView({ block: "nearest" });
     $("record").textContent = "Copy record";
   });
@@ -947,11 +976,13 @@ let lastPayment = null;
 function recordText(result, payment, comparison, example) {
   const lines = [];
   lines.push("Taldoko review — " + new Date().toISOString());
+  const stop = reviewStop(result, payment, comparison);
+  if (stop) lines.push(stop);
   if (example) lines.push("Example · Bybit, 21 February 2025");
   lines.push("Computed Safe transaction hash: " + result.hash);
   lines.push(sourceHashNote(result));
   lines.push("Wallet display comparison (manual): " + comparison.toUpperCase() +
-    (comparison === "mismatch" ? " — Stop. Do not sign." : ""));
+    (comparison === "mismatch" || comparison === "incomplete" ? " — Stop. Do not sign." : ""));
   if (payment) {
     lines.push("Payment comparison", ...paymentSummary(payment));
     lines.push("Agreement cannot authorize signing or confirm contract behaviour.");
@@ -966,7 +997,9 @@ function recordText(result, payment, comparison, example) {
   }
   lines.push("");
   lines.push("Domain: " + domainLabel(result) + " (" + result.domainSource + ")");
-  lines.push("Verdict: " + (VERDICTS[result.severity] || VERDICTS.warning)[1]);
+  const verdict = result.severity === "blind" ? BLIND_STOP
+    : (VERDICTS[result.severity] || VERDICTS.warning)[1];
+  lines.push("Verdict: " + verdict);
   if (result.findings.length) {
     lines.push("");
     lines.push("Findings:");
@@ -1020,8 +1053,8 @@ function resetResultTitle() {
   $("result-title").textContent = mode === "payments" ? "Payment comparison" : "Transaction review";
 }
 
-// Large type can leave only “No differences” above the fold. Keep the existing
-// focus target and repeat the warning there if the original cue won't fit.
+// Keep the existing focus target and repeat the warning there when the
+// verdict badge or heading would be below the visible part of the window.
 function fitResultWarning() {
   const title = $("result-title");
   if (title.firstElementChild) resetResultTitle();
