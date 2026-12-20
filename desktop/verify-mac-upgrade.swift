@@ -42,6 +42,18 @@ final class DesktopUpgradeTests: XCTestCase {
         let established = try XCTUnwrap(running.first)
         do {
             try require(app.windows.firstMatch.waitForExistence(timeout: 12), "Missing app window")
+            if name == "Taldoko" {
+                let frame = app.windows.firstMatch.frame
+                // XCTest uses the top left as its origin. Convert the visible screen rectangle.
+                let screen = try XCTUnwrap(NSScreen.screens.first)
+                let available = screen.visibleFrame
+                let workArea = CGRect(x: available.minX, y: screen.frame.maxY - available.maxY,
+                                      width: available.width, height: available.height)
+                print("Taldoko QA: window", frame, "work area", workArea)
+                try require(frame.width >= 360 && frame.height >= 360 &&
+                            workArea.insetBy(dx: -2, dy: -2).contains(frame),
+                            "New window extends outside the visible work area")
+            }
             try until("No built-in example") { self.contains(app, "DO NOT SIGN") }
             print("Taldoko QA: \(stage) reached the built-in public review")
             try body(app)

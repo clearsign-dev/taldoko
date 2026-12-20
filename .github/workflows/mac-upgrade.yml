@@ -1,4 +1,4 @@
-name: Check the installed Mac user journey during replacement and rollback
+name: Check the installed Mac payment review update and rollback
 
 # Isolated diagnostic. This workflow cannot stage or publish products.
 on:
@@ -23,7 +23,7 @@ jobs:
         with:
           name: app-macos-26
           github-token: ${{ github.token }}
-          run-id: 50299667913
+          run-id: 50654953877
           path: candidate
       - name: Verify both images and copy into the disposable profile
         shell: bash
@@ -37,7 +37,7 @@ jobs:
           curl -fsSL --proto '=https' --proto-redir '=https' -o "$old" "https://github.com/clearsign-dev/taldoko/releases/download/v0.1.7/$old"
           shasum -a 256 -c - <<'EOF'
           a1c242dc391e042bdb9cbcaf71ec4470c8ffa1b244bfaff39c9ebb48a5abb311  ClearSign_0.1.7_aarch64.dmg
-          6e08c07a0bdef9a0df9eda7c734afe60e4478a756523d6207f56062be972b63f  Taldoko_0.1.8_aarch64.dmg
+          7e971c77aff0b75a8ea3d9c223c72b7e90419f8c5e9f70209fa2fa530f2da615  Taldoko_0.1.8_aarch64.dmg
           EOF
           store="$RUNNER_TEMP/taldoko-disposable-qa"
           mkdir -m 700 "$store"
@@ -59,7 +59,7 @@ jobs:
           cd "$store"
           cat > pinned.txt <<'EOF'
           b467c6270506f1e92fe33432511305ee0468e4655bf8e9381640a52992e55b9c  Applications/ClearSign.app/Contents/MacOS/clearsign-desktop
-          48be1cfa95f0e907848132fbda6d808e25ca3aa5c9da17c64ef2db801b0b3bdc  candidate.app/Contents/MacOS/clearsign-desktop
+          f7ef7ae3b4e38335e99573a9ae45e730f31d2a6281517f0f5ef0a9e4524aae7e  candidate.app/Contents/MacOS/clearsign-desktop
           EOF
           shasum -a256 -c pinned.txt
           touch public-examples-only
