@@ -43,6 +43,24 @@ jobs:
             python3 -B -m unittest discover -v -s scripts/signing-handoff
           fi
 
+      - name: Rehearse the separate uninstaller handoff with an unsigned test file
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The same 3.11 toolset pinned by Tauri CLI 2.12.0.
+          $folder = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "nsis-check")
+          $archive = Join-Path $folder.FullName 'nsis.zip'
+          $url = 'https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.11/nsis-3.11.zip'
+          Invoke-WebRequest -Uri $url -OutFile $archive -TimeoutSec 60
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne
+              'c7d27f780ddb6cffb4730138cd1591e841f4b7edb155856901cdf5f214394fa1') {
+            throw 'Wrong NSIS archive'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $folder.FullName
+          python -ISB scripts/signing-handoff/rehearse_nsis.py (Join-Path $folder.FullName 'nsis-3.11/makensis.exe')
+          if ($LASTEXITCODE) { throw 'Uninstaller rehearsal failed' }
+
   desktop-dependency-audit:
     name: desktop dependency advisories
     runs-on: ubuntu-24.04
