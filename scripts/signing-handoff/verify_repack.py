@@ -48,28 +48,29 @@ def inventory(root, expected):
     return handoff.file_identity(info), {name: handoff.plain_file(root / name) for name in expected}
 
 
-def review(args, platform, publisher):
-    """Recompute the original request. Never rewrite its installer checksums."""
-    request = prepare_request.prepare_request(args.reviewed, args.reviewed_sums_sha256, args.commit)
+def separate_directories(roots):
+    # Check physical directories before any scratch writes. Spelling alone
+    # misses aliases on case-insensitive volumes and Windows short names.
+    lineages = [local_directory(path) for path in roots]
+    leaves = {line[-1] for line in lineages}
+    require(len(leaves) == len(roots), "handoff roots must be distinct")
+    require(all(leaves.isdisjoint(line[:-1]) for line in lineages), "handoff roots must be separate")
+
+
+def check_records(request, platform, publisher, original_main, digests, records, distinct):
+    """Check the three pinned records against one approved candidate and publisher."""
     version = request["version"]
-    require(handoff.product_name(version) == "Taldoko", "repacking requires Taldoko 0.1.8 or later")
     originals = {name: entry["inputSha256"] for name, entry in request["artifacts"].items()
                  if entry["host"] == platform}
     names = set(originals)
-    packed = inventory(args.packed, names | {
-        "packing.json", "packaging-review", "before.bin", "after.bin", "app-receipt.json",
-    })
-    returned = inventory(args.returned, names | {"receipt.json"})
-    packing = handoff.record(args.packed / "packing.json", handoff.sha256_pin(args.packing_sha256))
-    receipt = handoff.record(args.returned / "receipt.json", handoff.sha256_pin(args.receipt_sha256))
+    app_receipt = records["app-receipt"]
+    packing, receipt = records["packing"], records["receipt"]
     identity = "appleTeamId" if platform == "macOS" else "windowsCertificateThumbprint"
-    context = {"commit": args.commit, "version": version, "host": platform,
-               "reviewedSumsSha256": args.reviewed_sums_sha256, identity: publisher}
-    app_receipt = handoff.record(args.packed / "app-receipt.json",
-                                 handoff.sha256_pin(args.app_receipt_sha256))
+    context = {"commit": request["commit"], "version": version, "host": platform,
+               "reviewedSumsSha256": request["reviewedSumsSha256"], identity: publisher}
     packaged = packing.get("packedInstallers")
     require(isinstance(packaged, dict) and set(packaged) == names, "wrong repackaged installer set")
-    app_input = handoff.sha256_pin(args.original_main_sha256)
+    app_input = handoff.sha256_pin(original_main)
     app_output = handoff.sha256_pin(packing.get("signedMainSha256"))
     record = handoff.sha256_pin(packing.get("packagingReviewSha256"))
     require(app_receipt == {
@@ -79,19 +80,17 @@ def review(args, platform, publisher):
     require(packing == {
         **context, "format": "taldoko-packing-v1", "originalInstallers": originals,
         "packedInstallers": packaged, "inputMainSha256": app_input,
-        "appReceiptSha256": args.app_receipt_sha256, "signedMainSha256": app_output,
+        "appReceiptSha256": digests["app-receipt"], "signedMainSha256": app_output,
         "packagingReviewSha256": record,
     }, "packing record differs from the original review or publisher")
     pairs = receipt.get("artifacts")
     require(receipt == {
-        **context, "format": "taldoko-repacked-return-v1", "packingSha256": args.packing_sha256,
+        **context, "format": "taldoko-repacked-return-v1", "packingSha256": digests["packing"],
         "artifacts": pairs,
     }, "receipt differs from the approved packing record or publisher")
     require(isinstance(pairs, dict) and set(pairs) == names, "wrong returned installer set")
-    original_hashes = handoff.reviewed_hashes(args.reviewed, args.reviewed_sums_sha256)
-    distinct = set(original_hashes.values())
-    stages = [args.reviewed_sums_sha256, args.app_receipt_sha256, args.packing_sha256,
-              args.receipt_sha256, app_input, app_output, record]
+    stages = [digests["app-receipt"], digests["packing"],
+              digests["receipt"], app_input, app_output, record]
     for name in sorted(names):
         pair = pairs[name]
         require(isinstance(pair, dict) and set(pair) == {"inputSha256", "outputSha256"}
@@ -100,6 +99,31 @@ def review(args, platform, publisher):
     for digest in stages:
         require(digest not in distinct, "unchanged or reused digest across packaging stages")
         distinct.add(digest)
+    return app_input, app_output, record
+
+
+def review(args, platform, publisher):
+    """Recompute the original request. Never rewrite its installer checksums."""
+    request = prepare_request.prepare_request(args.reviewed, args.reviewed_sums_sha256, args.commit)
+    version = request["version"]
+    require(handoff.product_name(version) == "Taldoko", "repacking requires Taldoko 0.1.8 or later")
+    names = {name for name, entry in request["artifacts"].items() if entry["host"] == platform}
+    packed = inventory(args.packed, names | {
+        "packing.json", "packaging-review", "before.bin", "after.bin", "app-receipt.json",
+    })
+    returned = inventory(args.returned, names | {"receipt.json"})
+    packing = handoff.record(args.packed / "packing.json", handoff.sha256_pin(args.packing_sha256))
+    receipt = handoff.record(args.returned / "receipt.json", handoff.sha256_pin(args.receipt_sha256))
+    app_receipt = handoff.record(args.packed / "app-receipt.json",
+                                 handoff.sha256_pin(args.app_receipt_sha256))
+    digests = {"app-receipt": args.app_receipt_sha256, "packing": args.packing_sha256,
+               "receipt": args.receipt_sha256}
+    records = {"app-receipt": app_receipt, "packing": packing, "receipt": receipt}
+    distinct = set(handoff.reviewed_hashes(args.reviewed, args.reviewed_sums_sha256).values())
+    require(args.reviewed_sums_sha256 not in distinct, "reused manifest digest")
+    distinct.add(args.reviewed_sums_sha256)
+    app_input, app_output, record = check_records(
+        request, platform, publisher, args.original_main_sha256, digests, records, distinct)
     for name, digest in (("before.bin", app_input), ("after.bin", app_output), ("packaging-review", record)):
         handoff.check_artifact(args.packed / name, digest)
     return packed, returned, packing, receipt
@@ -112,12 +136,7 @@ def verify(args):
     roots = (args.reviewed, args.packed, args.returned, args.scratch)
     if not args.outer_only:
         roots += (args.mac_app,) if mac else (args.msi_exe.parent, args.nsis_exe.parent)
-    # Check physical directories before any scratch writes. Spelling alone
-    # misses aliases on case-insensitive volumes and Windows short names.
-    lineages = [local_directory(path) for path in roots]
-    leaves = {line[-1] for line in lineages}
-    require(len(leaves) == len(roots), "handoff roots must be distinct")
-    require(all(leaves.isdisjoint(line[:-1]) for line in lineages), "handoff roots must be separate")
+    separate_directories(roots)
     before = review(args, platform, publisher)
     _, _, packing, receipt = before
     handoff.check_installers(args.packed, args.returned, receipt["artifacts"], check, publisher,

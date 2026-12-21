@@ -50,8 +50,9 @@ directories with no links, and a separate private writable scratch directory.
 Keep the Mac bundle or each installed Windows app in a separate directory.
 None of these directories may be the same as or inside another, including
 scratch. Keep the tools outside all inputs. Use trusted Python 3.11+ on a credential-free
-native verifier with networking disabled. Keep this directory's five
-non-test Python files and `../release_manifest.py` in the checkout layout.
+native verifier with networking disabled. Keep `verify_repack.py`,
+`prepare_request.py`, `verify_return.py`, `verify_macos_app.py`,
+`verify_windows_app.py` and `../release_manifest.py` in the checkout layout.
 
 | Directory | Exact contents |
 | --- | --- |
@@ -125,3 +126,5 @@ validate the packaging review, prove capture origin or establish fresh
 online trust. Check the final download inventory, metadata, provenance,
 installation and rollback separately. Never substitute these reports for
 independent approval or feed them into direct-return tooling.
+
+Keep both reports for the [final download comparison](Downloads.md).

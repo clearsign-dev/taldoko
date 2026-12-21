@@ -17,6 +17,10 @@ If the signed app was packaged into new installers, use the
 [repackaging checks](Repacking.md) instead. Keep the original review
 records unchanged. Never treat a new installer as an original signing input.
 
+The [Mac CLI programs](MAC-CLI.md) and [NSIS uninstaller](UNINSTALLER.md)
+need their own checks. The [download comparison](Downloads.md) reconciles
+these reports and the repackaged installers with the original build.
+
 ## Establish trust before running
 
 1. **Reviewer** — Verify the complete original candidate with the existing

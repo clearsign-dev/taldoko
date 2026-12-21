@@ -1,0 +1,7 @@
+# The CLI review compares the exact files shipped in every archive.
+# A Windows checkout must preserve the same bytes as the build checkout.
+/LICENSE-MIT text eol=lf
+/LICENSE-APACHE text eol=lf
+/docs/06-using-it-before-you-sign.md text eol=lf
+/signing-core/EXPECTED-HASHES.txt text eol=lf
+/platform/signer-image/EXPECTED-HASHES.txt text eol=lf
