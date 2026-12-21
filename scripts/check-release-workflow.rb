@@ -79,6 +79,21 @@ require_gate(!advisories.key?("if") && !advisories.key?("continue-on-error"), "d
 required_step(advisories, audit)
 required_step(release.fetch("validate"), audit)
 
+# Check both lockfiles on every PR and branch rehearsal. The mobile workflow
+# has path filters and can miss an advisory published between source changes.
+npm_audit = <<~'SH'
+  set -euo pipefail
+  npm --prefix desktop audit --package-lock-only --include=dev --audit-level=info --ignore-scripts
+  npm --prefix mobile audit --package-lock-only --include=dev --audit-level=info --ignore-scripts
+SH
+[advisories, release.fetch("validate")].each do |job|
+  steps = job.fetch("steps")
+  i = required_step(job, npm_audit.lines[1].strip)
+  step = steps.fetch(i)
+  require_gate(step.fetch("run").strip == npm_audit.strip && step["shell"] == "bash" &&
+               !step.key?("working-directory") && !step.key?("env"), "audit both npm lockfiles")
+end
+
 window = verification.dig("jobs", "window")
 require_gate(window && !window.key?("if") && !window.key?("continue-on-error"), "verify window must run")
 expected_parity = <<~'SH'

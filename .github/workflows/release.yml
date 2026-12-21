@@ -48,7 +48,13 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_*.py'
           python3 scripts/release_manifest.py check-version "${GITHUB_REF_NAME}" "${GITHUB_REF_TYPE}"
           node --test app/backend-desktop.test.mjs
-      - name: Audit dependency lockfiles
+      - name: Audit the desktop and mobile npm lockfiles
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm --prefix desktop audit --package-lock-only --include=dev --audit-level=info --ignore-scripts
+          npm --prefix mobile audit --package-lock-only --include=dev --audit-level=info --ignore-scripts
+      - name: Audit Rust lockfiles
         run: |
           set -euo pipefail
           cargo install cargo-audit --version 0.22.2 --locked
