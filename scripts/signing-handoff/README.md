@@ -93,6 +93,13 @@ with the verified identity, receipt and receipt digest. Archive both platform
 results with their approvals. Any nonzero exit blocks acceptance. The result
 covers only the listed digests. Recheck the exact bytes wherever they are consumed.
 
+Supply every review pin once. The request and all three verifiers reserve
+standard output for one UTF-8 JSON line ending in LF. Help and diagnostics
+go to standard error. When saving reports, capture the original bytes without
+shell transcoding or newline conversion. Keep the approved hashes with the
+corresponding run and commit. A different build of the same version can
+produce different installers.
+
 - macOS uses [static code validation](https://developer.apple.com/documentation/security/secstaticcodecheckvalidity(_:_:_:))
   with [network access disabled](https://developer.apple.com/documentation/security/seccsflags/nonetworkaccess).
   The [Developer ID Application requirement](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/)

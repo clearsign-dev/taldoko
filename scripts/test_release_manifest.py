@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from release_manifest import (
     check_version,
@@ -13,6 +14,21 @@ from release_manifest import (
     required_assets,
     verify,
 )
+
+
+def platform_text_defaults():
+    """Exercise ASCII reads and CRLF writes on any test host."""
+    original = Path.open
+
+    def local_open(path, mode="r", buffering=-1, encoding=None, errors=None, newline=None):
+        if "b" not in mode:
+            if encoding in (None, "locale"):
+                encoding = "ascii"
+            if "w" in mode and newline is None:
+                newline = "\r\n"
+        return original(path, mode, buffering, encoding, errors, newline)
+
+    return patch.object(Path, "open", local_open)
 
 
 class ReleaseTests(unittest.TestCase):
@@ -27,6 +43,22 @@ class ReleaseTests(unittest.TestCase):
             "packages": [{"name": "clearsign", "versionInfo": version}],
         }))
         return names
+
+    def test_portable_review_records(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_assets(root, "0.1.8")
+            sbom = root / "Taldoko.spdx.json"
+            data = json.loads(sbom.read_bytes())
+            data["name"] = "Taldoko \u2014 review"
+            sbom.write_bytes(json.dumps(data, ensure_ascii=False).encode("utf-8"))
+            with platform_text_defaults():
+                manifest(root, "0.1.8", "a" * 40)
+                verify(root, "0.1.8", "a" * 40)
+            for name in ("BUILD-METADATA.json", "SHA256SUMS"):
+                raw = (root / name).read_bytes()
+                self.assertTrue(raw.endswith(b"\n"))
+                self.assertNotIn(b"\r", raw)
 
     def test_only_the_expected_product_name_is_allowed(self):
         for version, product, other in (
@@ -287,9 +319,10 @@ class ReleaseTests(unittest.TestCase):
             (root / "mobile/package-lock.json").write_text(json.dumps(lock))
             (root / "desktop/src-tauri/Cargo.toml").write_text('[package]\nversion = "0.1.2"\n')
             (root / "signing-core/Cargo.toml").write_text('[workspace.package]\nversion = "0.1.2"\n')
-            (root / "CHANGELOG.md").write_text('## v0.1.2 - 2026-10-03\n')
-            check_version(root, "v0.1.2", "tag")
-            check_version(root, "feature-branch", "branch")
+            (root / "CHANGELOG.md").write_text('## v0.1.2 \u2014 2026-10-03\n', encoding="utf-8")
+            with platform_text_defaults():
+                check_version(root, "v0.1.2", "tag")
+                check_version(root, "feature-branch", "branch")
             # Neither a branch candidate nor a tag should mix mobile versions.
             for name, member in [
                 ("mobile/app.json", ("expo",)),

@@ -95,6 +95,20 @@ class RequestTests(unittest.TestCase):
                                       for p in self.candidate.iterdir()})
             self.assertEqual(list(self.root.iterdir()), [self.candidate])
 
+    def test_manifest_and_request_use_identical_bytes_across_platforms(self):
+        document = json.loads(self.sbom.read_bytes())
+        document["name"] = "Taldoko \u2014 inventory"
+        self.sbom.write_bytes(json.dumps(document, ensure_ascii=False).encode("utf-8"))
+        tool.release_manifest.manifest(self.candidate, VERSION, COMMIT)
+        self.assertNotIn(b"\r", self.metadata.read_bytes())
+        self.assertNotIn(b"\r", self.sums.read_bytes())
+        self.pin = digest(self.sums)
+        result = self.cli()
+        self.assertEqual((result.returncode, result.stderr), (0, b""))
+        self.assertEqual(json.loads(result.stdout)["reviewedSumsSha256"], self.pin)
+        self.assertTrue(result.stdout.endswith(b"\n"))
+        self.assertNotIn(b"\r", result.stdout)
+
     def test_evaluation_tag_and_prerelease_basenames(self):
         self.candidate = self.root / "tag"
         self.build("2.0.0-rc.1", "tag", "unsigned-evaluation")

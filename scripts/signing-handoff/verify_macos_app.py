@@ -170,18 +170,28 @@ def verify(app, team, version):
     }
 
 
+class ReportParser(argparse.ArgumentParser):
+    def print_help(self, file=None):
+        # A redirected stdout is reserved for one successful verification.
+        super().print_help(sys.stderr if file is None else file)
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser = ReportParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("app", type=Path, help="read-only copy of the returned .app")
-    parser.add_argument("--apple-team-id", required=True, help="independently approved Team ID")
-    parser.add_argument("--version", required=True, help="reviewed release version")
+    parser.add_argument("--apple-team-id", required=True, action="append",
+                        help="independently approved Team ID")
+    parser.add_argument("--version", required=True, action="append", help="reviewed release version")
     args = parser.parse_args(argv)
+    if len(args.apple_team_id) != 1 or len(args.version) != 1:
+        parser.error("supply each pin exactly once")
     try:
-        report = verify(args.app, args.apple_team_id, args.version)
+        report = verify(args.app, args.apple_team_id[0], args.version[0])
     except (OSError, ValueError, AttributeError, OverflowError, RecursionError, c.ArgumentError) as error:
         parser.exit(1, f"app verification failed ({error})\n")
     print(json.dumps(report, sort_keys=True))
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     main()

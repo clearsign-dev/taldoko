@@ -1,6 +1,5 @@
 """Check both installed Taldoko executables offline. See WINDOWS.md for custody requirements."""
 
-import argparse
 import ctypes as c
 from importlib.util import module_from_spec, spec_from_file_location
 import json
@@ -89,7 +88,7 @@ def verify(msi_exe, nsis_exe, reviewed_exe_sha256, windows_thumbprint):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser = handoff.ReportParser(description=__doc__, allow_abbrev=False)
     for option, kind, help_text in (
         ("--msi-exe", Path, "installed EXE from the MSI"),
         ("--nsis-exe", Path, "installed EXE from NSIS"),
@@ -108,4 +107,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     main()
