@@ -99,6 +99,15 @@ dependency report. There are no advisory exceptions. Run `npm audit` as well
 to include development dependencies. Expo fingerprinting uses a scoped
 `minimatch` override. Recheck it when upgrading Expo.
 
+Expo’s Xcode tooling uses `simple-plist` 1.3.1. Its dependency range
+excludes the [patched plist versions](https://github.com/advisories/GHSA-rwwr-mcmf-whxp).
+The override applies only to this parent. The registry audit flagged
+`plist` 3.1.1. That version lacked the binary reader named in the advisory,
+and `simple-plist` routes binary files to a different parser.
+Use Node 24 as in CI. `npm run audit` also checks XML model files through
+the CommonJS reader. Remove the override when the upstream range allows
+a patched version and the compatibility check still passes.
+
 ## Repeat the native and device checks
 
 From this directory, after installing dependencies, run
