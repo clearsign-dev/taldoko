@@ -1,0 +1,247 @@
+name: Test an isolated Windows uninstaller with a disposable certificate
+
+# Branch-only NSIS compatibility experiment. No checkout, app, signing secrets,
+# root installation, public timestamp, cached files, or retained binaries.
+on:
+  push:
+    branches: [codex/verify-desktop-migration]
+    paths: ['.github/workflows/check-nsis-signature.yml']
+
+permissions: {}
+
+jobs:
+  sample:
+    if: github.repository == 'clearsign-dev/taldoko' && github.ref == 'refs/heads/codex/verify-desktop-migration'
+    name: Compile, sign and remove a no-op NSIS test fixture
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check a disposable untrusted signature and forced CRC
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-StrictMode -Version Latest
+          if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:GITHUB_EVENT_NAME -cne 'push') {
+            throw 'Only run this on a fresh hosted job'
+          }
+          $base = [IO.Path]::GetFullPath($env:RUNNER_TEMP)
+          if ($base -cnotmatch '^[A-Za-z]:\\[A-Za-z0-9_\\.-]+$') { throw 'Use a simple local path' }
+          $work = Join-Path $base ('nsis-lab-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $work | Out-Null
+          $originalTemp, $originalTmp = $env:TEMP, $env:TMP
+          $testCert = $null
+          Push-Location $work
+          try {
+            $zip = Join-Path $work 'nsis.zip'
+            Invoke-WebRequest -Uri 'https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.11/nsis-3.11.zip' -OutFile $zip -TimeoutSec 80
+            if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne 'c7d27f780ddb6cffb4730138cd1591e841f4b7edb155856901cdf5f214394fa1') { throw 'Unexpected toolset' }
+            Expand-Archive -LiteralPath $zip -DestinationPath $work
+            $compiler = Join-Path $work 'nsis-3.11\makensis.exe'
+            $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+            $tool = Get-ChildItem -Path "$sdk\10.*\x64\signtool.exe" -File | Sort-Object FullName -Descending | Select-Object -First 1
+            if ($null -eq $tool -or (Get-AuthenticodeSignature -LiteralPath $tool.FullName).Status -ne 'Valid') { throw 'Windows SDK signing tool unavailable' }
+            $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+            $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+            if ($LASTEXITCODE -or !$vs) { throw 'Visual Studio unavailable' }
+            $vc = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+            # Use system verification APIs to check the signature and PE digest separately
+            # from the expected certificate-chain rejection. No product is present.
+            @'
+          #define WIN32_LEAN_AND_MEAN
+          #include <windows.h>
+          #include <wincrypt.h>
+          #include <wintrust.h>
+          #include <softpub.h>
+          #include <mssip.h>
+          #include <cstdio>
+          #include <cwchar>
+          #include <cstring>
+          #include <vector>
+          #define CHECK(E) do { if (!(E)) { std::fprintf(stderr,"Lab check failed: line %d, error %08lx\n", __LINE__, GetLastError()); return 1; } } while (0)
+
+          int wmain(int argc, wchar_t **argv) {
+            CHECK(argc == 3 && wcslen(argv[2]) == 40);
+            DWORD enc = 0, content = 0, format = 0;
+            HCERTSTORE certs = nullptr;
+            HCRYPTMSG msg = nullptr;
+            CHECK(CryptQueryObject(CERT_QUERY_OBJECT_FILE, argv[1],
+                  CERT_QUERY_CONTENT_FLAG_PKCS7_SIGNED_EMBED, CERT_QUERY_FORMAT_FLAG_BINARY,
+                  0, &enc, &content, &format, &certs, &msg, nullptr));
+            DWORD count = 0, size = sizeof(count);
+            CHECK(CryptMsgGetParam(msg, CMSG_SIGNER_COUNT_PARAM, 0, &count, &size) && count == 1);
+            CHECK(CryptMsgGetParam(msg, CMSG_SIGNER_CERT_INFO_PARAM, 0, nullptr, &size) && size && size <= 32768);
+            std::vector<BYTE> signer(size);
+            CHECK(CryptMsgGetParam(msg, CMSG_SIGNER_CERT_INFO_PARAM, 0, signer.data(), &size));
+            auto cert = CertFindCertificateInStore(certs, enc, 0, CERT_FIND_SUBJECT_CERT, signer.data(), nullptr);
+            CHECK(cert != nullptr);
+            BYTE id[20]{}, expected[20]{};
+            DWORD idBytes = sizeof(id), expectedBytes = sizeof(expected);
+            CHECK(CryptStringToBinaryW(argv[2], 40, CRYPT_STRING_HEXRAW, expected, &expectedBytes, nullptr, nullptr));
+            CHECK(CertGetCertificateContextProperty(cert, CERT_SHA1_HASH_PROP_ID, id, &idBytes));
+            CHECK(idBytes == 20 && expectedBytes == 20 && memcmp(id, expected, 20) == 0);
+            CMSG_CTRL_VERIFY_SIGNATURE_EX_PARA signature{};
+            signature.cbSize = sizeof(signature);
+            signature.dwSignerType = CMSG_VERIFY_SIGNER_CERT;
+            signature.pvSigner = const_cast<CERT_CONTEXT*>(cert);
+            CHECK(CryptMsgControl(msg, 0, CMSG_CTRL_VERIFY_SIGNATURE_EX, &signature));
+
+            CHECK(CryptMsgGetParam(msg, CMSG_CONTENT_PARAM, 0, nullptr, &size) && size && size <= 32768);
+            std::vector<BYTE> bytes(size);
+            CHECK(CryptMsgGetParam(msg, CMSG_CONTENT_PARAM, 0, bytes.data(), &size));
+            SIP_INDIRECT_DATA *data = nullptr;
+            DWORD dataBytes = 0;
+            CHECK(CryptDecodeObjectEx(enc, SPC_INDIRECT_DATA_CONTENT_STRUCT, bytes.data(), size,
+                  CRYPT_DECODE_ALLOC_FLAG, nullptr, &data, &dataBytes));
+            CHECK(data && dataBytes >= sizeof(*data) && data->Digest.cbData == 32);
+            CHECK(data->DigestAlgorithm.pszObjId && strcmp(data->DigestAlgorithm.pszObjId, szOID_NIST_sha256)==0);
+            GUID subject{};
+            CHECK(CryptSIPRetrieveSubjectGuid(argv[1], nullptr, &subject));
+            SIP_SUBJECTINFO file{};
+            file.cbSize=sizeof(file);
+            file.pgSubjectType=&subject;
+            file.pwsFileName=argv[1];
+            file.hFile=INVALID_HANDLE_VALUE;
+            file.DigestAlgorithm=data->DigestAlgorithm;
+            file.dwEncodingType=enc;
+            CHECK(CryptSIPVerifyIndirectData(&file, data));
+            LocalFree(data);
+            CertFreeCertificateContext(cert);
+            CryptMsgClose(msg);
+            CertCloseStore(certs, 0);
+
+            // A cryptographically valid test signature must still fail system trust.
+            WINTRUST_FILE_INFO info{};
+            info.cbStruct=sizeof(info);
+            info.pcwszFilePath=argv[1];
+            WINTRUST_DATA policy{};
+            policy.cbStruct=sizeof(policy);
+            policy.dwUIChoice=WTD_UI_NONE;
+            policy.dwUnionChoice=WTD_CHOICE_FILE;
+            policy.pFile=&info;
+            policy.dwProvFlags=WTD_CACHE_ONLY_URL_RETRIEVAL;
+            GUID action=WINTRUST_ACTION_GENERIC_VERIFY_V2;
+            LONG status=WinVerifyTrust(INVALID_HANDLE_VALUE,&action,&policy);
+            if (status!=CERT_E_UNTRUSTEDROOT) {
+              std::fprintf(stderr,"Unexpected trust result %08lx\n",status);
+              return 2;
+            }
+            std::puts("Embedded test signature and file digest matched. Windows rejected the untrusted test root.");
+            return 0;
+          }
+          '@ | Set-Content -LiteralPath 'verify.cpp' -Encoding ascii
+            ("@call ""$vc"" >nul && cl.exe /nologo /EHsc /W3 verify.cpp /link crypt32.lib wintrust.lib") | Set-Content -LiteralPath 'compile.cmd' -Encoding ascii
+            & .\compile.cmd
+            if ($LASTEXITCODE) { throw 'Cannot build Windows platform test' }
+            $env:TEMP = Join-Path $work 'compiler-temp'
+            $env:TMP = $env:TEMP
+            New-Item -ItemType Directory -Path $env:TEMP | Out-Null
+            $template = @'
+          Unicode true
+          RequestExecutionLevel user
+          Name "Disposable Uninstall Test"
+          OutFile "fixture.exe"
+          CRCCheck force
+          SilentInstall silent
+          SilentUnInstall silent
+          !uninstfinalize 'pwsh.exe -NoLogo -NoProfile -NonInteractive -File "@CALLBACK@" "%1"' = 0
+          Section
+            WriteUninstaller "$EXEDIR\capture\uninstall.exe"
+            IfErrors 0 +2
+              SetErrorLevel 1
+          SectionEnd
+          Section "Uninstall"
+            Delete "$INSTDIR\sentinel.txt"
+            Delete "$INSTDIR\uninstall.exe"
+          SectionEnd
+          '@
+            $template.Replace('@CALLBACK@', (Join-Path $work 'finalizer.ps1')) | Set-Content -LiteralPath 'fixture.nsi' -Encoding ascii
+            $options = @('/NOCONFIG','/INPUTCHARSET','UTF8','/OUTPUTCHARSET','UTF8','/V2','fixture.nsi')
+            @'
+          if ($args.Count -ne 1 -or !(Test-Path -LiteralPath $args[0] -PathType Leaf)) { exit 1 }
+          [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'refused'), 'refused')
+          exit 37
+          '@ | Set-Content -LiteralPath 'finalizer.ps1' -Encoding ascii
+            $first = & $compiler @options 2>&1 | Out-String
+            $first = $first.Replace([string][char]0,'')
+            if ($LASTEXITCODE -eq 0 -or (Test-Path fixture.exe) -or !(Test-Path refused) -or
+                $first -notlike '*UninstFinalize command returned 37, aborting*') {
+              throw 'Deliberate refusal must stop compilation'
+            }
+            $testCert = New-SelfSignedCertificate -Type CodeSigningCert -KeyExportPolicy NonExportable -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -CertStoreLocation 'Cert:\CurrentUser\My' -Subject ('CN=TEST ONLY NSIS Lab ' + [guid]::NewGuid().ToString('N')) -NotAfter (Get-Date).AddHours(1)
+            $env:LAB_LEAF = $testCert.Thumbprint
+            $env:LAB_TOOL = $tool.FullName
+            $env:LAB_ROOT = $work
+            $certPath = 'Cert:\CurrentUser\My\' + $testCert.Thumbprint
+            if ($env:LAB_LEAF -cnotmatch '^[A-F0-9]{40}$' -or !$testCert.HasPrivateKey) { throw 'Temporary leaf missing' }
+            @'
+          $ErrorActionPreference = 'Stop'
+          if ($args.Count -ne 1 -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
+              $env:LAB_ROOT -cne $PSScriptRoot -or $env:LAB_LEAF -cnotmatch '^[A-F0-9]{40}$') { exit 2 }
+          $path = [IO.Path]::GetFullPath($args[0])
+          $file = Get-Item -LiteralPath $path
+          if ($file.DirectoryName -ine (Join-Path $PSScriptRoot 'compiler-temp') -or
+              $file.PSIsContainer -or $file.Length -lt 2048 -or $file.Length -gt 1048576 -or
+              ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) { exit 3 }
+          [IO.File]::Copy($path,(Join-Path $PSScriptRoot 'original.exe'),$false)
+          $output = Join-Path $PSScriptRoot 'returned.exe'
+          [IO.File]::Copy($path,$output,$false)
+          & $env:LAB_TOOL sign /s My /sha1 $env:LAB_LEAF /fd SHA256 $output
+          if ($LASTEXITCODE) { exit 4 }
+          & (Join-Path $PSScriptRoot 'verify.exe') $output $env:LAB_LEAF
+          if ($LASTEXITCODE) { exit 5 }
+          [IO.File]::Copy($output,$path,$true)
+          exit 0
+          '@ | Set-Content -LiteralPath 'finalizer.ps1' -Encoding ascii
+            & $compiler @options
+            if ($LASTEXITCODE) { throw 'Fixture compilation failed' }
+            $before = Get-Item -LiteralPath 'original.exe'
+            $after = Get-Item -LiteralPath 'returned.exe'
+            $inputHash = (Get-FileHash -LiteralPath $before.FullName -Algorithm SHA256).Hash
+            $signedHash = (Get-FileHash -LiteralPath $after.FullName -Algorithm SHA256).Hash
+            if ($before.Length -ge $after.Length -or $inputHash -eq $signedHash) { throw 'No signature change' }
+            function Confirm-LabFile([string]$File) {
+              $record = Get-AuthenticodeSignature -LiteralPath $File
+              if ($record.Status -eq 'Valid' -or $record.SignatureType -ne 'Authenticode' -or
+                  $null -ne $record.TimeStamperCertificate -or $record.SignerCertificate.Thumbprint -cne $env:LAB_LEAF) { throw 'Expected only the test leaf and no trust' }
+              & .\verify.exe $File $env:LAB_LEAF
+              if ($LASTEXITCODE) { throw 'Platform verification failed' }
+            }
+            Confirm-LabFile $after.FullName
+            # Discard the only private key before executing the tiny test installer.
+            Remove-Item -Path $certPath -DeleteKey -Force -Confirm:$false
+            if (Test-Path -LiteralPath $certPath) { throw 'Test certificate remains' }
+            $testCert = $null
+            $env:TEMP = $originalTemp
+            $env:TMP = $originalTmp
+            $capture = New-Item -ItemType Directory -Path (Join-Path $work 'capture')
+            $installed = Join-Path $capture.FullName 'uninstall.exe'
+            $sentinel = Join-Path $capture.FullName 'sentinel.txt'
+            function Invoke-LabBinary([string]$File) {
+              $p = Start-Process -FilePath $File -ArgumentList '/S' -PassThru
+              if (!$p.WaitForExit(30000) -or $p.ExitCode -ne 0) { throw 'Fixture failed to exit normally' }
+            }
+            Invoke-LabBinary (Join-Path $work 'fixture.exe')
+            if (@(Get-ChildItem -LiteralPath $capture.FullName -Force).Count -ne 1 -or
+                (Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash -cne $signedHash -or
+                ![System.Linq.Enumerable]::SequenceEqual[byte]([IO.File]::ReadAllBytes($installed),[IO.File]::ReadAllBytes($after.FullName))) { throw 'Installed bytes changed' }
+            Confirm-LabFile $installed
+            [IO.File]::WriteAllText($sentinel,'Fixture only')
+            Invoke-LabBinary $installed
+            $deadline = [DateTime]::UtcNow.AddSeconds(45)
+            while ((Test-Path -LiteralPath $installed) -or (Test-Path -LiteralPath $sentinel)) {
+              if ([DateTime]::UtcNow -gt $deadline) { throw 'Uninstaller did not remove all test files' }
+              Start-Sleep -Milliseconds 350
+            }
+            if (@(Get-ChildItem -LiteralPath $capture.FullName -Force).Count) { throw 'Fixture left files' }
+            $data = [ordered]@{compiler='3.11';testFixtureOnly=$true;testCertificateRemoved=$true;publisherTrust=$false;timestamped=$false;originalBytes=$before.Length;returnedBytes=$after.Length;originalSha256=$inputHash;returnedSha256=$signedHash;refusalBlocked=$true;cmsVerified=$true;peDigestVerified=$true;untrustedRootRejected=$true;installedBytesMatched=$true;forcedCrc=$true;uninstallRemovedFixture=$true;releaseAuthorized=$false}
+          } finally {
+            if ($null -ne $testCert) {
+              $onlyTest = 'Cert:\CurrentUser\My\' + $testCert.Thumbprint
+              if (Test-Path -LiteralPath $onlyTest) { Remove-Item -Path $onlyTest -DeleteKey -Force -Confirm:$false }
+            }
+            $env:TEMP = $originalTemp
+            $env:TMP = $originalTmp
+            Pop-Location
+            Remove-Item -LiteralPath $work -Recurse -Force
+          }
+          Write-Host ('TALDOKO_QA ' + ($data | ConvertTo-Json -Compress))
