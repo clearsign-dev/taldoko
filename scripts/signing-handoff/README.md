@@ -13,6 +13,10 @@ The tool uses the standard library and system APIs. It never runs candidate
 code, mounts images, installs software, signs, or changes release metadata.
 The repository's [signed-mode block](../../docs/15-release-signing.md) stays in force.
 
+If the signed app was packaged into new installers, use the
+[repackaging checks](Repacking.md) instead. Keep the original review
+records unchanged. Never treat a new installer as an original signing input.
+
 ## Establish trust before running
 
 1. **Reviewer** — Verify the complete original candidate with the existing

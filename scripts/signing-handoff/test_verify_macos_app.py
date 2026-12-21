@@ -55,6 +55,12 @@ class SimulatedResponses(Fixture):
         self.assertEqual(stop.exception.code, 1)
         self.assertEqual(out.getvalue(), "")
         self.assertIn(message, err.getvalue())
+        self.assertNotIn("private-directory", err.getvalue())
+
+    def test_file_errors_omit_private_paths(self):
+        with patch.object(tool, "verify",
+                          side_effect=FileNotFoundError(2, "file unavailable", "private-directory")):
+            self.reject("file unavailable")
 
     def test_duplicate_version_or_publisher_is_refused_before_reading_app(self):
         for option in ("--version", "--apple-team-id"):

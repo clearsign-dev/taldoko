@@ -59,6 +59,12 @@ class SimulatedTrust(Fixture):
         self.assertEqual(exit_.exception.code, code)
         self.assertEqual(out.getvalue(), "")
         self.assertIn(message, err.getvalue())
+        self.assertNotIn("private-directory", err.getvalue())
+
+    def test_file_errors_omit_private_paths(self):
+        with patch.object(tool, "verify",
+                          side_effect=FileNotFoundError(2, "file unavailable", "private-directory")):
+            self.reject("file unavailable")
 
     def test_both_installed_copies_required_and_reported_without_paths(self):
         out = StringIO()
@@ -123,7 +129,7 @@ class SimulatedTrust(Fixture):
     def test_each_file_must_have_valid_publisher_and_timestamp(self):
         for result, reason in [("CD" * 20, "wrong Windows publisher"),
                                (ValueError("missing timestamp"), "missing timestamp"),
-                               (OSError("trust unavailable"), "trust unavailable")]:
+                               (OSError("trust unavailable"), "OSError")]:
             for answers in ([result], [LEAF, result]):
                 self.native.side_effect = answers
                 self.reject(reason)

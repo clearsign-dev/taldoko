@@ -101,7 +101,9 @@ def main(argv=None):
         parser.error("supply each path and pin exactly once")
     try:
         report = verify(**{key: values[0] for key, values in args.items()})
-    except (OSError, ValueError, AttributeError, OverflowError, struct.error, c.ArgumentError) as error:
+    except OSError as error:
+        parser.exit(1, f"app verification failed ({error.strerror or type(error).__name__}).\n")
+    except (ValueError, AttributeError, OverflowError, struct.error, c.ArgumentError) as error:
         parser.exit(1, f"app verification failed ({error})\n")
     print(json.dumps(report, sort_keys=True))
 
