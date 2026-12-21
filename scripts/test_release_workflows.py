@@ -165,6 +165,20 @@ class WorkflowChecks(unittest.TestCase):
             ("publish-release", " = --draft ]", " = --draft=false ]"),
             ("publish-release", ' --verify-tag', ' --verify-tag --draft=false'),
         ]
+        for workflow in ("release", "verify"):
+            for project in ("mobile", "desktop"):
+                command = (f"npm --prefix {project} audit --package-lock-only "
+                           "--include=dev --audit-level=info --ignore-scripts")
+                cases.extend([
+                    (workflow, command, "true"),
+                    (workflow, command, command + " || true"),
+                    (workflow, command, command.replace("--include=dev", "--omit=dev")),
+                ])
+            label = "name: Audit the desktop and mobile npm lockfiles"
+            cases.append((workflow, label, label + "\n        continue-on-error: true"))
+            cases.append((workflow, label, label + "\n        if: false"))
+            cases.append((workflow, label, label + "\n        working-directory: desktop"))
+            cases.append((workflow, label, label + "\n        env: {NODE_ENV: production}"))
         for workflow, original, change in cases:
             with self.subTest(workflow=workflow, edit=change):
                 path = self.files / f"{workflow}.yml"

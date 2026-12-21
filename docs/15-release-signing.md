@@ -120,6 +120,13 @@ the checksum list itself. GitHub build attestations provide evidence of where
 a file was built. They cannot establish a platform publisher or confirm that
 the software is safe.
 
+Every pull request, main branch check and release build runs
+[`npm audit`](https://docs.npmjs.com/cli/v11/commands/npm-audit/) against both
+JavaScript lockfiles, including development dependencies such as the desktop
+packager. These checks query the registry without installing packages or
+running install scripts. A reported advisory or failed query stops the job.
+An unchanged lockfile can receive a new advisory between mobile builds.
+
 Pull requests and release builds run the [dependency audit](../scripts/audit_dependencies.py)
 for the core, benchmarks, fuzz targets and desktop. Known vulnerabilities,
 unsoundness findings and yanked packages block the build. Maintenance warnings
