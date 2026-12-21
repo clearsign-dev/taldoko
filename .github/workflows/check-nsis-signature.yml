@@ -120,7 +120,7 @@ jobs:
             policy.pFile=&info;
             policy.dwProvFlags=WTD_CACHE_ONLY_URL_RETRIEVAL;
             GUID action=WINTRUST_ACTION_GENERIC_VERIFY_V2;
-            LONG status=WinVerifyTrust(INVALID_HANDLE_VALUE,&action,&policy);
+            LONG status=WinVerifyTrust(static_cast<HWND>(INVALID_HANDLE_VALUE),&action,&policy);
             if (status!=CERT_E_UNTRUSTEDROOT) {
               std::fprintf(stderr,"Unexpected trust result %08lx\n",status);
               return 2;
