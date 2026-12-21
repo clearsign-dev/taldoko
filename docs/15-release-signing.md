@@ -120,10 +120,10 @@ the checksum list itself. GitHub build attestations provide evidence of where
 a file was built. They cannot establish a platform publisher or confirm that
 the software is safe.
 
-Every pull request, main branch check and release build runs
-[`npm audit`](https://docs.npmjs.com/cli/v11/commands/npm-audit/) against both
-JavaScript lockfiles, including development dependencies such as the desktop
-packager. These checks query the registry without installing packages or
+Pull requests, main branch checks and release builds require
+[`npm audit`](https://docs.npmjs.com/cli/v11/commands/npm-audit/) to pass for
+both JavaScript lockfiles, including development dependencies such as the
+desktop packager. These checks query the registry without installing packages or
 running install scripts. A reported advisory or failed query stops the job.
 An unchanged lockfile can receive a new advisory between mobile builds.
 
@@ -227,11 +227,46 @@ Review the maintenance warnings again before each candidate.
 
 ## User verification
 
-First compare a download with `SHA256SUMS` from the same release:
+### Historical ClearSign downloads
+
+The [v0.1.7 prerelease](https://github.com/clearsign-dev/taldoko/releases/tag/v0.1.7)
+is unsigned. GitHub can verify which files were shipped and the workflow
+that built them. These checks do not establish a platform publisher.
+
+For example, save the v0.1.7 Mac disk image in a new directory. From that
+directory run each command with the [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify)
+while online. Stop on any failure. Do not open the disk image to check it.
 
 ```sh
-sha256sum -c SHA256SUMS --ignore-missing
+gh release verify-asset v0.1.7 ClearSign_0.1.7_aarch64.dmg --repo clearsign-dev/taldoko
+gh attestation verify ClearSign_0.1.7_aarch64.dmg \
+  --repo clearsign-dev/clearsign --deny-self-hosted-runners \
+  --source-ref refs/tags/v0.1.7 \
+  --source-digest f87057b13b5038ab4aa66407b9e539a4f82b29f5 \
+  --signer-digest f87057b13b5038ab4aa66407b9e539a4f82b29f5 \
+  --signer-workflow clearsign-dev/clearsign/.github/workflows/release.yml
 ```
+
+The [release check](https://cli.github.com/manual/gh_release_verify-asset)
+uses the current repository. The [build](https://github.com/clearsign-dev/taldoko/actions/runs/40380948103)
+ran before the rename. Its certificate records `clearsign-dev/clearsign`.
+Keep that exact identity for this tag. For another v0.1.7 asset, replace
+the filename in both commands. Do not use these pins for newer builds.
+
+- [v0.1.4](https://github.com/clearsign-dev/taldoko/actions/runs/40164327849)
+  also used the previous name. Use the v0.1.4 asset name, replace both tag
+  references and set both digests to `3950482f208de48b94ef25c731eee22fba48c01d`.
+- v0.1.2 lists all files except `SHA256SUMS` in that checksum list. Its
+  workflow did not issue build attestations. For v0.1.0 and v0.1.1 only the
+  four CLI archives appear in the list. Their Linux ARM64 entry includes
+  a `signing-core/` directory prefix. v0.1.1 installers have v0.1.0 filenames.
+  Keep downloads from different tags in separate folders.
+
+When comparing checksums, confirm that the exact file you downloaded has
+a matching entry. A checksum list from the same download location alone
+cannot authenticate its source.
+
+### Platform signatures
 
 On a `signed` release, inspect the macOS Developer ID identity and notarization
 ticket. These commands are expected to reject an `unsigned-evaluation` build:
@@ -252,11 +287,9 @@ Get-AuthenticodeSignature .\Taldoko_VERSION_x64-setup.exe | Format-List
 The status must be `Valid`; inspect the displayed signer rather than accepting
 an arbitrary valid certificate.
 
-For any release asset, verify GitHub build provenance while online:
-
-```sh
-gh attestation verify PATH_TO_ASSET --repo clearsign-dev/taldoko
-```
+For a future signed release, verify the final files against that release's
+independently reviewed tag, source commit and workflow. A build attestation
+for an unsigned input cannot cover bytes changed during signing.
 
 Official references: [Tauri macOS signing](https://v2.tauri.app/distribute/sign/macos/),
 [Tauri Windows signing](https://v2.tauri.app/distribute/sign/windows/),
