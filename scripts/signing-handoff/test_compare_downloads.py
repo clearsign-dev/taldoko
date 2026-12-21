@@ -16,6 +16,7 @@ from unittest.mock import patch
 import compare_downloads as tool
 import verify_uninstaller as uninstall
 import test_verify_repack as sample
+from test_verify_macos_cli import simulated_file_identity
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -140,7 +141,8 @@ class Downloads(unittest.TestCase):
             **base, "commit": COMMIT, "version": VERSION, "format": "taldoko-mac-cli-return-v1",
             "reviewedSumsSha256": self.work.sums, "programs": pairs,
         })
-        with (patch.object(sys, "platform", "darwin"), patch.object(tool.cli, "mount_flags", return_value=0x1001),
+        with (patch.object(sys, "platform", "darwin"), simulated_file_identity(),
+              patch.object(tool.cli, "mount_flags", return_value=0x1001),
               patch.object(tool.cli.apple, "static_evidence", return_value=(0x10000, 700000000.0))):
             self.report("cli-report.json", tool.cli.verify(TEAM, *programs))
 

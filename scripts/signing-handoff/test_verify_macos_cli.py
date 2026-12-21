@@ -1,6 +1,6 @@
 """Inert header fixtures. Only simulated native checks can return success."""
 
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
 import hashlib
 from io import StringIO
 import json
@@ -11,6 +11,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import call, patch
 
@@ -26,6 +27,30 @@ POLICY = (
     ' and identifier "com.taldoko.cli" and notarized'
 )
 GOOD = (0x10000, 700000000.0)
+
+
+def simulated_file_identity():
+    # These fixtures simulate Darwin on Windows. A path and an open handle
+    # there can return different timestamps for a freshly written file.
+    # Keep the real file ID, mode, links and length in the simulation.
+    if os.name != "nt":
+        return nullcontext()
+
+    def windows_identity(info):
+        return info.st_dev, info.st_ino, info.st_mode, info.st_nlink, info.st_size
+
+    return patch.object(tool, "identity", windows_identity)
+
+
+class FileIdentity(unittest.TestCase):
+    def test_native_identity_compares_all_fields(self):
+        fields = dict(st_dev=1, st_ino=2, st_mode=3, st_nlink=1, st_size=70,
+                      st_mtime_ns=100, st_ctime_ns=200, st_flags=0)
+        original = tool.identity(SimpleNamespace(**fields))
+        for name in fields:
+            with self.subTest(field=name):
+                changed = {**fields, name: fields[name] + 1}
+                self.assertNotEqual(original, tool.identity(SimpleNamespace(**changed)))
 
 
 class Pair(unittest.TestCase):
@@ -62,6 +87,7 @@ class Simulated(Pair):
     def setUp(self):
         super().setUp()
         self.enterContext(patch.object(sys, "platform", "darwin"))
+        self.enterContext(simulated_file_identity())
         self.volume = self.enterContext(patch.object(tool, "mount_flags", return_value=0x1001))
         self.native = self.enterContext(patch.object(tool.apple, "static_evidence", return_value=GOOD))
 
