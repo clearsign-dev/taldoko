@@ -357,21 +357,37 @@ def verify_return(args):
     }
 
 
+class ReportParser(argparse.ArgumentParser):
+    def print_help(self, file=None):
+        # A redirected stdout is reserved for one successful verification.
+        super().print_help(sys.stderr if file is None else file)
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser = ReportParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("reviewed", type=Path, help="approved unsigned candidate directory")
     parser.add_argument("returned", type=Path, help="one platform's installers and receipt.json")
-    parser.add_argument("--reviewed-sums-sha256", required=True, help="reviewer's SHA256SUMS pin")
-    parser.add_argument("--receipt-sha256", required=True, help="external signer's receipt pin")
+    parser.add_argument("--reviewed-sums-sha256", required=True, action="append",
+                        help="reviewer's SHA256SUMS pin")
+    parser.add_argument("--receipt-sha256", required=True, action="append",
+                        help="external signer's receipt pin")
     identity = parser.add_mutually_exclusive_group(required=True)
-    identity.add_argument("--apple-team-id")
-    identity.add_argument("--windows-thumbprint")
+    identity.add_argument("--apple-team-id", action="append")
+    identity.add_argument("--windows-thumbprint", action="append")
+    args = parser.parse_args(argv)
+    for pin in ("reviewed_sums_sha256", "receipt_sha256", "apple_team_id", "windows_thumbprint"):
+        values = getattr(args, pin)
+        if values is not None:
+            if len(values) != 1:
+                parser.error("supply each pin exactly once")
+            setattr(args, pin, values[0])
     try:
-        result = verify_return(parser.parse_args(argv))
+        result = verify_return(args)
     except (OSError, ValueError, RecursionError, AttributeError, c.ArgumentError) as error:
         parser.exit(1, f"verification failed: {error}\n")
     print(json.dumps(result, sort_keys=True))
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     main()

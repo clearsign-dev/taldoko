@@ -108,6 +108,31 @@ class ReturnTests(unittest.TestCase):
             mac.assert_not_called()
             win.assert_not_called()
 
+    def test_duplicate_review_pins_are_refused_before_native_checks(self):
+        with patch.object(tool, "verify_return") as check:
+            for mac in (True, False):
+                self.make_return(mac)
+                args = self.argv()
+                for index in (2, 4, 6):
+                    with self.subTest(host=self.platform, option=args[index]):
+                        out, err = StringIO(), StringIO()
+                        with redirect_stdout(out), redirect_stderr(err), self.assertRaises(SystemExit) as stop:
+                            tool.main(args + args[index:index+2])
+                        self.assertEqual(stop.exception.code, 2)
+                        self.assertEqual(out.getvalue(), "")
+                        self.assertIn("exactly once", err.getvalue())
+            check.assert_not_called()
+
+    def test_help_never_looks_like_a_report(self):
+        for name in ("verify_return.py", "verify_macos_app.py", "verify_windows_app.py"):
+            with self.subTest(name=name):
+                script = Path(__file__).with_name(name)
+                result = subprocess.run([sys.executable, "-I", "-S", "-B", script, "--help"],
+                                        cwd=self.root, capture_output=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(name.encode(), result.stderr)
+
     def test_current_and_historical_names_on_both_hosts(self):
         for version, product in [
             ("0.1.8", "Taldoko"), ("0.1.8-rc.1", "Taldoko"), ("0.1.10", "Taldoko"),

@@ -56,6 +56,17 @@ class SimulatedResponses(Fixture):
         self.assertEqual(out.getvalue(), "")
         self.assertIn(message, err.getvalue())
 
+    def test_duplicate_version_or_publisher_is_refused_before_reading_app(self):
+        for option in ("--version", "--apple-team-id"):
+            with self.subTest(option=option):
+                out, err = StringIO(), StringIO()
+                with redirect_stdout(out), redirect_stderr(err), self.assertRaises(SystemExit) as stop:
+                    tool.main(self.argv + [option, "unexpected"])
+                self.assertEqual(stop.exception.code, 2)
+                self.assertEqual(out.getvalue(), "")
+                self.assertIn("exactly once", err.getvalue())
+        self.native.assert_not_called()
+
     def test_simulated_success_and_exact_apple_policy(self):
         out = StringIO()
         with redirect_stdout(out):

@@ -11,28 +11,32 @@ import tomllib
 def check_version(root, tag, ref_type):
     if ref_type == "tag" and not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", tag):
         raise ValueError("release tags must use vMAJOR.MINOR.PATCH")
-    package = json.loads((root / "desktop/package.json").read_text())
-    lock = json.loads((root / "desktop/package-lock.json").read_text())
-    mobile_lock = json.loads((root / "mobile/package-lock.json").read_text())
+
+    def source_text(name):
+        return (root / name).read_text(encoding="utf-8")
+
+    package = json.loads(source_text("desktop/package.json"))
+    lock = json.loads(source_text("desktop/package-lock.json"))
+    mobile_lock = json.loads(source_text("mobile/package-lock.json"))
     expected = tag[1:] if ref_type == "tag" else package["version"]
     versions = {
-        "mobile/app.json": json.loads((root / "mobile/app.json").read_text())["expo"]["version"],
-        "mobile/package.json": json.loads((root / "mobile/package.json").read_text())["version"],
+        "mobile/app.json": json.loads(source_text("mobile/app.json"))["expo"]["version"],
+        "mobile/package.json": json.loads(source_text("mobile/package.json"))["version"],
         "mobile/package-lock.json": mobile_lock["version"],
         "mobile/package-lock.json root package": mobile_lock["packages"][""]["version"],
         "desktop/package.json": package["version"],
         "desktop/package-lock.json": lock["version"],
         "desktop/package-lock.json root package": lock["packages"][""]["version"],
-        "desktop/src-tauri/tauri.conf.json": json.loads((root / "desktop/src-tauri/tauri.conf.json").read_text())["version"],
-        "desktop/src-tauri/Cargo.toml": tomllib.loads((root / "desktop/src-tauri/Cargo.toml").read_text())["package"]["version"],
-        "signing-core/Cargo.toml": tomllib.loads((root / "signing-core/Cargo.toml").read_text())["workspace"]["package"]["version"],
+        "desktop/src-tauri/tauri.conf.json": json.loads(source_text("desktop/src-tauri/tauri.conf.json"))["version"],
+        "desktop/src-tauri/Cargo.toml": tomllib.loads(source_text("desktop/src-tauri/Cargo.toml"))["package"]["version"],
+        "signing-core/Cargo.toml": tomllib.loads(source_text("signing-core/Cargo.toml"))["workspace"]["package"]["version"],
     }
     for name, actual in versions.items():
         if actual != expected:
             raise ValueError(f"{name}: {actual} does not match {expected}")
     if ref_type != "tag":
         return
-    heading = next((line for line in (root / "CHANGELOG.md").read_text().splitlines()
+    heading = next((line for line in source_text("CHANGELOG.md").splitlines()
                     if line.startswith(f"## {tag} ")), None)
     if heading is None:
         raise ValueError(f"CHANGELOG.md has no section for {tag}")
@@ -78,7 +82,7 @@ def validate_assets(directory, version):
             raise ValueError(f"missing or empty release artifact: {name}")
     sbom_file = f"{product_name(version)}.spdx.json"
     try:
-        sbom = json.loads((directory / sbom_file).read_text())
+        sbom = json.loads((directory / sbom_file).read_text(encoding="utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError) as error:
         raise ValueError(f"{sbom_file} is not valid JSON") from error
     if (not isinstance(sbom, dict) or sbom.get("spdxVersion") != "SPDX-2.3"
@@ -186,6 +190,7 @@ def manifest(directory, version, commit, ref_type="branch", release_mode="",
              apple_team_id="", windows_thumbprint=""):
     assets = validate_assets(directory, version)
     metadata = directory / "BUILD-METADATA.json"
+    # Hash the same UTF-8 and LF bytes on every host.
     metadata.write_text(json.dumps({
         "version": version, "commit": commit,
         "artifacts": assets,
@@ -195,14 +200,14 @@ def manifest(directory, version, commit, ref_type="branch", release_mode="",
         "distributionSecurity": distribution_security(
             ref_type, release_mode, apple_team_id, windows_thumbprint
         ),
-    }, indent=2) + "\n")
+    }, indent=2) + "\n", encoding="utf-8", newline="\n")
     lines = []
     for name in sorted([*assets, metadata.name]):
         path = directory / name
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         lines.append(f"{digest}  {path.name}\n")
-    (directory / "SHA256SUMS").write_text("".join(lines))
+    (directory / "SHA256SUMS").write_text("".join(lines), encoding="ascii", newline="\n")
 
 
 def verify(directory, version, commit, ref_type="branch", release_mode="",
@@ -211,7 +216,7 @@ def verify(directory, version, commit, ref_type="branch", release_mode="",
     assets = validate_assets(directory, version)
     expected_names = set(assets) | {"BUILD-METADATA.json"}
     entries = {}
-    for line in (directory / "SHA256SUMS").read_text().splitlines():
+    for line in (directory / "SHA256SUMS").read_text(encoding="ascii").splitlines():
         match = re.fullmatch(r"([0-9a-f]{64})  (.+)", line)
         if not match or match[2] not in expected_names or match[2] in entries:
             raise ValueError("invalid, duplicate or unexpected checksum entry")
@@ -226,7 +231,7 @@ def verify(directory, version, commit, ref_type="branch", release_mode="",
             actual = hashlib.file_digest(stream, "sha256").hexdigest()
         if actual != expected:
             raise ValueError(f"checksum mismatch: {name}")
-    metadata = json.loads((directory / "BUILD-METADATA.json").read_text())
+    metadata = json.loads((directory / "BUILD-METADATA.json").read_text(encoding="utf-8"))
     if (not isinstance(metadata, dict) or metadata.get("version") != version
             or metadata.get("commit") != commit
             or metadata.get("artifacts") != assets

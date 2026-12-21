@@ -1,6 +1,5 @@
 """Print a Taldoko installer request for an independently reviewed, unsigned build."""
 
-import argparse
 import json
 from pathlib import Path
 import stat
@@ -110,14 +109,8 @@ def prepare_request(directory, reviewed_sums_sha256, commit):
     }
 
 
-class RequestParser(argparse.ArgumentParser):
-    def print_help(self, file=None):
-        # Keep stdout reserved for a complete request, including under redirection.
-        super().print_help(sys.stderr if file is None else file)
-
-
 def main(argv=None):
-    parser = RequestParser(description=__doc__, allow_abbrev=False)
+    parser = handoff.ReportParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("reviewed", type=Path, help="complete, read-only candidate directory")
     parser.add_argument("--reviewed-sums-sha256", required=True, action="append",
                         help="independently approved SHA-256 of the exact SHA256SUMS bytes")
