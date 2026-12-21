@@ -36,17 +36,23 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def requirement(team, version):
+def developer_id_requirement(team):
     require(re.fullmatch("[A-Z0-9]{10}", team), "invalid Apple Team ID")
-    require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?", version),
-            "invalid release version")
-    # TN3127, Developer ID Application only. Test the sealed plist as well.
+    # TN3127, Developer ID Application only.
     return (
         "anchor apple generic"
         " and certificate 1[field.1.2.840.113635.100.6.2.6] exists"
         " and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
         f' and certificate leaf[subject.OU] = "{team}"'
-        f' and identifier "{BUNDLE_ID}"'
+    )
+
+
+def requirement(team, version):
+    publisher = developer_id_requirement(team)
+    require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?", version),
+            "invalid release version")
+    return (
+        f'{publisher} and identifier "{BUNDLE_ID}"'
         f' and info[CFBundleIdentifier] = "{BUNDLE_ID}"'
         f' and info[CFBundleExecutable] = "{EXECUTABLE}"'
         f' and info[CFBundleShortVersionString] = "{version}"'
@@ -116,7 +122,7 @@ def signing_details(cf, sec, info):
     return flags.value, seconds(field("kSecCodeInfoTimestamp", "CFDate"))
 
 
-def static_evidence(app, policy):
+def static_evidence(app, policy, *, is_directory=True):
     """Use Apple's static verifier directly. Never interpret display output."""
     cf = c.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
     sec = c.CDLL("/System/Library/Frameworks/Security.framework/Security")
@@ -141,7 +147,7 @@ def static_evidence(app, policy):
             return owned(result)
 
         raw = os.fsencode(app)
-        url = owned(make_url(None, raw, len(raw), True))
+        url = owned(make_url(None, raw, len(raw), is_directory))
         text = owned(make_string(None, policy.encode("ascii"), 0x08000100))
         req = create("SecRequirementCreateWithString", text)
         code = create("SecStaticCodeCreateWithPath", url)
@@ -152,20 +158,24 @@ def static_evidence(app, policy):
         return signing_details(cf, sec, info)
 
 
+def secure_timestamp(flags, timestamp):
+    require(not flags & (ADHOC | LINKER_SIGNED), "ad hoc or linker signature")
+    require(flags & RUNTIME, "missing hardened runtime")
+    require(timestamp is not None, "missing secure timestamp")
+    signed = datetime(2001, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=timestamp)
+    return signed.isoformat()
+
+
 def verify(app, team, version):
     require(sys.platform == "darwin", "app verification requires macOS")
     policy = requirement(team, version)
     app = app.absolute()
     snapshot = inspect_bundle(app, version)
-    flags, timestamp = static_evidence(app, policy)
-    require(not flags & (ADHOC | LINKER_SIGNED), "ad hoc or linker signature")
-    require(flags & RUNTIME, "missing hardened runtime")
-    require(timestamp is not None, "missing secure timestamp")
-    signed = datetime(2001, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=timestamp)
+    signed = secure_timestamp(*static_evidence(app, policy))
     require(inspect_bundle(app, version) == snapshot, "bundle changed during verification")
     return {
         "appleTeamId": team, "bundleId": BUNDLE_ID, "version": version,
-        "mainExecutableSha256": snapshot[1], "secureTimestamp": signed.isoformat(),
+        "mainExecutableSha256": snapshot[1], "secureTimestamp": signed,
         "hardenedRuntime": True, "notarization": "recognized locally",
     }
 

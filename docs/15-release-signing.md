@@ -33,6 +33,10 @@ installation, app launches and installer tests outside that system.
    signing and notarization process allows. Verify the final payloads.
 4. Check trust, revocation, timestamping and notarization online, then repeat
    clean installs and upgrades without access to signing credentials.
+5. Verify the [Windows uninstaller](../scripts/signing-handoff/UNINSTALLER.md)
+   and [both Mac CLI programs](../scripts/signing-handoff/MAC-CLI.md) separately.
+   Compare the [complete download set](../scripts/signing-handoff/Downloads.md)
+   against the approved build and records. These checks leave publication disabled.
 
 The [verification workflow](../.github/workflows/verify.yml) tests rejection by
 native APIs and simulates other signing results. It cannot provide a publisher
