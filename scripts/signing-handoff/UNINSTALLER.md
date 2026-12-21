@@ -2,7 +2,7 @@
 
 **After capture only.** Before installation, complete the [outer-only check](Repacking.md#run-twice) and independent trust review. Keep the full repacking check and a separate record linking the captured [`uninstall.exe`](../../.github/workflows/release.yml#L749) to that exact setup. This tool never installs or runs either file.
 
-A publisher certificate from a Windows-trusted code-signing issuer is still required. The current unsigned Tauri bundling process may need changes to embed a separately signed and timestamped uninstaller before setup signing. Signing setup alone cannot sign the installed uninstaller.
+A publisher certificate from a Windows-trusted code-signing issuer is still required. [Rehearse the packaging step](NSIS.md) before integrating a separately signed and timestamped uninstaller. Signing setup alone cannot sign the installed uninstaller.
 
 ## Run offline
 
