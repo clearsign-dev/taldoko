@@ -227,7 +227,12 @@ class ReturnTests(unittest.TestCase):
         self.reject_before_native("requires Windows")
         self.platform = "win32"
         with patch.object(tool.c, "WinDLL", create=True, side_effect=OSError("missing DLL")):
-            self.invoke("missing DLL")
+            self.invoke("OSError")
+
+    def test_file_errors_omit_private_paths(self):
+        with patch.object(tool, "verify_return",
+                          side_effect=FileNotFoundError(2, "file unavailable", "private-directory")):
+            self.invoke(r"\Averification failed \(file unavailable\)\.\n\Z")
 
     def test_invalid_or_absent_public_pins(self):
         for self.identity in ([], ["--apple-team-id", 'A" or true'],

@@ -22,17 +22,23 @@ accepts original inputs. Its receipts are incompatible with this procedure.
    receipt digest in an authenticated channel. Independently verify the
    publisher, all app changes, nested code, entitlements and platform
    requirements before repackaging. Keep credentials away from builds.
+   This handoff requires two Mac tickets. Submit the signed app to Apple,
+   then staple and validate its ticket before packing the app into the DMG.
+   Preserve the acceptance log and verify the app again after stapling.
 3. **Packaging operator and reviewer** — Repackage on a keyless machine.
    Check the packaging tools, inputs, installer behavior, uninstaller, full
    app and every other payload. Preserve the review as a file. Approve the
    exact packing record digest *before* submitting new outer files to sign.
 4. **Installer signer** — Authenticate that approval, verify the exact new
    inputs and sign each one. Record the final digests after timestamping and
-   any stapling. Authenticate the receipt digest independently.
+   any stapling. On macOS, notarize the signed DMG, retain the acceptance
+   log, then staple and validate the DMG ticket before recording its digest.
+   Authenticate the receipt digest independently.
 5. **Native verifier** — Run the outer check first. Separately check current
-   online trust, revocation, notarization and both Mac staples. Only then
-   obtain app captures on isolated machines. Keep a separate record tying
-   each capture to its final installer digest. Repeat the complete check.
+   online trust, revocation and the final DMG ticket where applicable.
+   Only then obtain app captures on isolated machines. Validate the
+   recovered Mac app's own staple again. Keep a separate record tying each
+   capture to its final installer digest. Repeat the complete check.
 
 Use independently authenticated pins for every step. A record supplied with
 its own digest does not authenticate itself. Stop on any unapproved change.
@@ -41,7 +47,9 @@ its own digest does not authenticate itself. Stop on any unapproved change.
 
 Use separate absolute local directories on immutable media, trusted parent
 directories with no links, and a separate private writable scratch directory.
-Keep the tools outside all inputs. Use trusted Python 3.11+ on a credential-free
+Keep the Mac bundle or each installed Windows app in a separate directory.
+None of these directories may be the same as or inside another, including
+scratch. Keep the tools outside all inputs. Use trusted Python 3.11+ on a credential-free
 native verifier with networking disabled. Keep this directory's five
 non-test Python files and `../release_manifest.py` in the checkout layout.
 
@@ -101,7 +109,10 @@ python -ISB .\verify_repack.py $Reviewed $Packed $Returned `
 if ($LASTEXITCODE) { throw "Stop the Windows handoff" }
 ```
 
-The first pass returns `taldoko-outer-report-v1` with `app` set to null.
+Keep both exit codes and reports. The first pass must exit zero and return
+`taldoko-outer-report-v1` with `app` set to null before opening any installer.
+Use `verify_repack.py` for **both** passes with the same approved pins.
+The second pass rechecks the installers. It cannot prove when they were opened.
 For the second pass replace `--outer-only` with `--mac-app "$APP"` for
 the [returned app](MACOS.md) or `--msi-exe $MsiExe --nsis-exe $NsisExe`
 for the [two independent captures](WINDOWS.md). Preserve the complete

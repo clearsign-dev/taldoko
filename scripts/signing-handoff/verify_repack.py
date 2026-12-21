@@ -29,10 +29,13 @@ def local_directory(root):
     require(root.is_absolute() and ".." not in root.parts, "expected an absolute local path")
     if os.name == "nt":
         verify_windows_app.local_drive(root)
+    lineage = []
     for part in (*reversed(root.parents), root):
         info = part.lstat()
         require(stat.S_ISDIR(info.st_mode) and not handoff.is_reparse_point(info),
                 "expected local directories without links or junctions")
+        lineage.append(handoff.file_identity(info)[:2])
+    return lineage
 
 
 def inventory(root, expected):
@@ -107,11 +110,14 @@ def verify(args):
     platform = "macOS" if mac else "Windows"
     publisher, check = handoff.native_verifier(args.apple_team_id, args.windows_thumbprint)
     roots = (args.reviewed, args.packed, args.returned, args.scratch)
-    for path in roots:
-        local_directory(path)
-        require(all(other not in path.parents for other in roots), "handoff roots must be separate")
-    require(len({handoff.file_identity(path.lstat())[:2] for path in roots}) == len(roots),
-            "handoff roots must be distinct")
+    if not args.outer_only:
+        roots += (args.mac_app,) if mac else (args.msi_exe.parent, args.nsis_exe.parent)
+    # Check physical directories before any scratch writes. Spelling alone
+    # misses aliases on case-insensitive volumes and Windows short names.
+    lineages = [local_directory(path) for path in roots]
+    leaves = {line[-1] for line in lineages}
+    require(len(leaves) == len(roots), "handoff roots must be distinct")
+    require(all(leaves.isdisjoint(line[:-1]) for line in lineages), "handoff roots must be separate")
     before = review(args, platform, publisher)
     _, _, packing, receipt = before
     handoff.check_installers(args.packed, args.returned, receipt["artifacts"], check, publisher,
@@ -120,7 +126,6 @@ def verify(args):
     if args.outer_only:
         app = None
     elif mac:
-        local_directory(args.mac_app)
         app = verify_macos_app.verify(args.mac_app, publisher, packing["version"])
         require(app["mainExecutableSha256"] == main, "macOS main differs from the approved app")
     else:
@@ -172,7 +177,7 @@ def main(argv=None):
     try:
         result = verify(args)
     except OSError as error:
-        parser.exit(1, f"Repackaging check failed ({error.strerror}).\n")
+        parser.exit(1, f"Repackaging check failed ({error.strerror or type(error).__name__}).\n")
     except (ValueError, RecursionError, AttributeError, OverflowError,
             struct.error, ctypes.ArgumentError) as error:
         parser.exit(1, f"Repackaging check failed ({error})\n")

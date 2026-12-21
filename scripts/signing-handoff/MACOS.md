@@ -1,6 +1,8 @@
 # Taldoko macOS app handoff
 
-Use this after the [outer installer and receipt check](README.md). Obtain a read-only
+Use the [repacking procedure](Repacking.md) for both passes when the DMG
+was rebuilt. Use the [direct receipt check](README.md) only when the signer
+received the original DMG unchanged. After the outer check, obtain a read-only
 copy of the final `.app` with documented custody back to that exact DMG. Keep both
 reports and the independent before-and-after payload inventory together. A passing
 app check grants no release authority. The [signed release block](../../docs/15-release-signing.md)

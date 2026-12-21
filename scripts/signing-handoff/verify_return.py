@@ -392,7 +392,9 @@ def main(argv=None):
             setattr(args, pin, values[0])
     try:
         result = verify_return(args)
-    except (OSError, ValueError, RecursionError, AttributeError, c.ArgumentError) as error:
+    except OSError as error:
+        parser.exit(1, f"verification failed ({error.strerror or type(error).__name__}).\n")
+    except (ValueError, RecursionError, AttributeError, c.ArgumentError) as error:
         parser.exit(1, f"verification failed: {error}\n")
     print(json.dumps(result, sort_keys=True))
 

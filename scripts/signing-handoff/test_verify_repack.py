@@ -44,6 +44,10 @@ class Repacking(unittest.TestCase):
         self.scratch.mkdir()
         self.mac_app = self.root / "Taldoko.app"
         self.mac_app.mkdir()
+        self.msi = self.root / "MSI" / "clearsign-desktop.exe"
+        self.nsis = self.root / "NSIS" / "clearsign-desktop.exe"
+        self.msi.parent.mkdir()
+        self.nsis.parent.mkdir()
         release = tool.prepare_request.release_manifest
         for name in release.required_assets(VERSION):
             put(self.original / name, b"candidate " + name.encode())
@@ -93,7 +97,7 @@ class Repacking(unittest.TestCase):
 
     def args(self):
         captures = (["--apple-team-id", TEAM, "--mac-app", str(self.mac_app)] if self.mac else
-                    ["--windows-thumbprint", LEAF.lower(), "--msi-exe", "MSI/app", "--nsis-exe", "NSIS/app"])
+                    ["--windows-thumbprint", LEAF.lower(), "--msi-exe", str(self.msi), "--nsis-exe", str(self.nsis)])
         return [str(self.original), str(self.packed), str(self.returned), "--commit", COMMIT,
                 "--reviewed-sums-sha256", self.sums, "--packing-sha256", self.pack_pin,
                 "--receipt-sha256", self.receipt_pin, "--original-main-sha256", self.original_main,
@@ -128,7 +132,7 @@ class Repacking(unittest.TestCase):
             elif mac:
                 app.assert_called_once_with(self.mac_app, TEAM, VERSION)
             else:
-                app.assert_called_once_with(Path("MSI/app"), Path("NSIS/app"), self.app, LEAF)
+                app.assert_called_once_with(self.msi, self.nsis, self.app, LEAF)
             return json.loads(out.getvalue())
 
     def test_both_platforms_retain_every_link_without_approving_release(self):
@@ -252,6 +256,35 @@ class Repacking(unittest.TestCase):
             self.invoke("distinct|separate", args)
         args[16] = "./scratch"
         self.invoke("absolute", args)
+
+    def test_scratch_cannot_touch_captures_even_before_installer_staging(self):
+        for mac in (True, False):
+            self.build(mac)
+            for option in (["--mac-app"] if mac else ["--msi-exe", "--nsis-exe"]):
+                for relation in ("equal", "inside", "contains"):
+                    with self.subTest(option=option, relation=relation):
+                        args = self.args()
+                        index = args.index(option) + 1
+                        captured = Path(args[index]) if mac else Path(args[index]).parent
+                        if relation == "contains":
+                            nested = self.scratch / captured.name
+                            nested.mkdir()
+                            args[index] = str(nested if mac else nested / Path(args[index]).name)
+                        else:
+                            scratch = captured if relation == "equal" else captured / "workspace"
+                            scratch.mkdir(exist_ok=True)
+                            args[args.index("--scratch") + 1] = str(scratch)
+                        with patch.object(tool.handoff, "check_installers") as stage:
+                            self.invoke("separate|distinct", args)
+                            stage.assert_not_called()
+
+    def test_capture_roots_must_be_independent(self):
+        self.build(False)
+        args = self.args()
+        args[-1] = str(self.msi)
+        with patch.object(tool.handoff, "check_installers") as stage:
+            self.invoke("distinct", args)
+            stage.assert_not_called()
 
     def test_unused_bytes_cannot_be_presented_as_packaging_evidence(self):
         self.build(True)

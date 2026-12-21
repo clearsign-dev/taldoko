@@ -1,6 +1,9 @@
 # Taldoko installed Windows app check
 
-First verify the [signed MSI and NSIS returns and their receipt](README.md).
+For rebuilt installers, use [the repacking procedure](Repacking.md) for both
+passes. Run its outer check before opening either installer. Use the
+[direct receipt check](README.md) only when the signer received the
+original installers unchanged.
 Obtain separate, immutable captures of the installed `clearsign-desktop.exe`
 from each installer. Both must trace to the same independently authenticated,
 immutable release source. Keep the evidence linking each capture to its exact

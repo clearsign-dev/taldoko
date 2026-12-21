@@ -187,7 +187,9 @@ def main(argv=None):
         parser.error("supply each pin exactly once")
     try:
         report = verify(args.app, args.apple_team_id[0], args.version[0])
-    except (OSError, ValueError, AttributeError, OverflowError, RecursionError, c.ArgumentError) as error:
+    except OSError as error:
+        parser.exit(1, f"app verification failed ({error.strerror or type(error).__name__}).\n")
+    except (ValueError, AttributeError, OverflowError, RecursionError, c.ArgumentError) as error:
         parser.exit(1, f"app verification failed ({error})\n")
     print(json.dumps(report, sort_keys=True))
 
