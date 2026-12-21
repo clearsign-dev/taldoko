@@ -319,37 +319,46 @@ def check_windows(path, thumbprint):
     require(authenticode_thumbprint(path) == thumbprint, f"wrong Windows publisher: {path.name}")
 
 
-def verify_return(args):
-    mac = args.apple_team_id is not None
+def native_verifier(apple_team_id, windows_thumbprint):
+    mac = apple_team_id is not None
     if mac:
         require(sys.platform == "darwin", "Apple verification requires macOS")
-        publisher = args.apple_team_id
+        publisher = apple_team_id
         require(matches("[A-Z0-9]{10}", publisher), "invalid Apple Team ID")
         check = check_macos
     else:
         require(sys.platform == "win32", "Authenticode verification requires Windows")
-        require(matches("[0-9A-Fa-f]{40}", args.windows_thumbprint), "invalid Windows thumbprint")
-        publisher = args.windows_thumbprint.upper()
+        require(matches("[0-9A-Fa-f]{40}", windows_thumbprint), "invalid Windows thumbprint")
+        publisher = windows_thumbprint.upper()
         check = check_windows
+    return publisher, check
 
-    receipt = validate_return(args, mac)
-    artifacts = receipt["artifacts"]
-    with tempfile.TemporaryDirectory(prefix="clearsign-") as tmp:
+
+def check_installers(reviewed, returned, artifacts, check, publisher, scratch=None):
+    """Check byte-only snapshots of the approved outer signing inputs and returns."""
+    with tempfile.TemporaryDirectory(prefix="clearsign-", dir=scratch) as tmp:
         # Never give the signature APIs a mutable handoff path or its sidecars.
         # Copy bytes only, without resource forks, ACLs or alternate data streams.
         for name, pair in artifacts.items():
-            check_artifact(args.reviewed / name, pair["inputSha256"])
+            check_artifact(reviewed / name, pair["inputSha256"])
             with (Path(tmp) / name).open("xb") as snapshot:
-                check_artifact(args.returned / name, pair["outputSha256"], snapshot)
+                check_artifact(returned / name, pair["outputSha256"], snapshot)
         for name in artifacts:
             check(Path(tmp) / name, publisher)
         # Reject persistent changes during native verification as well. The
         # report still identifies bytes by digest, never a reusable pathname.
         for name, pair in artifacts.items():
             check_artifact(Path(tmp) / name, pair["outputSha256"])
-            check_artifact(args.reviewed / name, pair["inputSha256"])
-            check_artifact(args.returned / name, pair["outputSha256"])
-        validate_return(args, mac)
+            check_artifact(reviewed / name, pair["inputSha256"])
+            check_artifact(returned / name, pair["outputSha256"])
+
+
+def verify_return(args):
+    mac = args.apple_team_id is not None
+    publisher, check = native_verifier(args.apple_team_id, args.windows_thumbprint)
+    receipt = validate_return(args, mac)
+    check_installers(args.reviewed, args.returned, receipt["artifacts"], check, publisher)
+    validate_return(args, mac)
     return {
         "verifiedReceiptSha256": args.receipt_sha256,
         "appleTeamId" if mac else "windowsCertificateThumbprint": publisher,

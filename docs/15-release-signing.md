@@ -22,9 +22,11 @@ installation, app launches and installer tests outside that system.
    the SHA-256 of `SHA256SUMS` independently. Use the
    [offline request tool](../scripts/signing-handoff/Request.md) to check the
    candidate and list the three installers. It sends nothing.
-2. Authenticate the signer's receipt separately. Run the
-   [return verifier](../scripts/signing-handoff/README.md) on each native
-   platform with the previously approved publisher identity.
+2. Authenticate the signer's receipt separately. If the signed app was
+   packaged into new installers, verify the [repackaged files](../scripts/signing-handoff/Repacking.md)
+   against separately approved app and packaging records. The
+   [direct return verifier](../scripts/signing-handoff/README.md) only
+   accepts the exact original installers as signing inputs.
 3. Check the [macOS app](../scripts/signing-handoff/MACOS.md) inside the
    returned disk image and the [Windows executables](../scripts/signing-handoff/WINDOWS.md)
    from both installers. Keep independent records of which changed bytes the
