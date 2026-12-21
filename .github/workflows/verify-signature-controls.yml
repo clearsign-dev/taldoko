@@ -1,0 +1,111 @@
+name: Check Windows trust decisions on published Python files
+
+# An isolated compatibility check using third-party signatures. No packaging or signing.
+on:
+  push:
+    branches: [codex/verify-desktop-migration]
+    paths: ['.github/workflows/verify-signature-controls.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Verify timestamped EXE and MSI controls
+    if: github.repository == 'clearsign-dev/taldoko'
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 'afc92aabf5754be1789af932792342db9f954345'
+          persist-credentials: false
+      - name: Fetch pinned files without running them
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted machines only' }
+          New-Item -ItemType Directory controls | Out-Null
+          function Get-ControlFile($Name, $Digest) {
+            $dest = Join-Path 'controls' (Split-Path -Leaf $Name)
+            Invoke-WebRequest -Uri "https://www.python.org/ftp/python/3.14.0/$Name" -OutFile $dest -TimeoutSec 80
+            if ((Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash -ne $Digest) { throw 'File digest mismatch' }
+          }
+          Get-ControlFile 'amd64/core.msi' '6f98de8f85c234e5cf32ca7d8b03a9034bea97e533e97d160ddbf5e8092b3fd8'
+          Get-ControlFile 'python-3.14.0-amd64.exe' '52ceb249f65009d936e6504f97cce42870c11358cb6e48825e893f54e11620aa'
+          Get-ControlFile 'python-3.14.0-embed-amd64.zip' '8d4d3590c10449d78aa4375f534e6d5f3027d67fdc362dd1a882279db6f90fdf'
+          @'
+          from pathlib import Path
+          from zipfile import ZipFile
+          from hashlib import sha256
+          folder = Path("controls")
+          with ZipFile(folder / "python-3.14.0-embed-amd64.zip") as z:
+              items = [i for i in z.infolist() if i.filename == "python.exe"]
+              if len(items) != 1 or items[0].file_size != 106328:
+                  raise SystemExit("Wrong Python executable")
+              data = z.read(items[0])
+          if sha256(data).hexdigest() != "467014615a5255aca450ae88100dd2caf887da87657f00e3c2171ec44a685aec":
+              raise SystemExit("Unexpected executable bytes")
+          with (folder / "python.exe").open("xb") as stream:
+              stream.write(data)
+          '@ | python -ISB -
+          if ($LASTEXITCODE) { throw 'Failed to obtain fixture' }
+      - name: Check the publisher and timestamp with Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($name in @('core.msi','python-3.14.0-amd64.exe','python.exe')) {
+            $s = Get-AuthenticodeSignature -LiteralPath (Join-Path 'controls' $name)
+            Write-Host "$name $($s.Status) $($s.SignatureType)"
+            if ($s.Status -ne 'Valid' -or $s.SignatureType -ne 'Authenticode' -or
+                $null -eq $s.TimeStamperCertificate -or
+                $s.SignerCertificate.Thumbprint -cne 'EC186B843DAA5D35DAC5A05C5A6D24A9E6BD3EA0') {
+              throw 'Control must have a trusted PSF signature and timestamp'
+            }
+          }
+      - name: Check each leaf against the pin and an incorrect identity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          @'
+          from pathlib import Path
+          import sys, json, hashlib
+          sys.path.insert(0, str(Path("scripts/signing-handoff").resolve()))
+          import verify_return as trust
+          import verify_windows_app as app
+          sys.path.pop(0)
+          folder = Path("controls").resolve()
+          expected = "EC186B843DAA5D35DAC5A05C5A6D24A9E6BD3EA0"
+          hashes = {"core.msi": "6f98de8f85c234e5cf32ca7d8b03a9034bea97e533e97d160ddbf5e8092b3fd8",
+                    "python-3.14.0-amd64.exe": "52ceb249f65009d936e6504f97cce42870c11358cb6e48825e893f54e11620aa",
+                    "python.exe": "467014615a5255aca450ae88100dd2caf887da87657f00e3c2171ec44a685aec"}
+          for name, digest in hashes.items():
+              path = folder / name
+              trust.check_artifact(path, digest)
+              trust.check_windows(path, expected)
+              try:
+                  trust.check_windows(path, "0" * 40)
+              except ValueError as error:
+                  if "wrong Windows publisher" not in str(error):
+                      raise
+              else:
+                  raise SystemExit("Accepted incorrect publisher")
+              trust.check_artifact(path, digest)
+              print("Matched the Python signature and timestamp on " + name)
+          # Exercise the independent copies required by the app checker. Neither copy runs.
+          copies = []
+          for i in (1, 2):
+              root = folder / ("control-" + str(i))
+              root.mkdir()
+              p = root / app.EXECUTABLE
+              with p.open("xb") as stream:
+                  trust.check_artifact(folder / "python.exe", hashes["python.exe"], stream)
+              copies.append(p)
+          evidence = app.verify(*copies, hashes["python.exe"], expected)
+          if set(evidence["installedExecutableSha256"].values()) != {hashes["python.exe"]}:
+              raise SystemExit("App control did not match")
+          print("TALDOKO_CONTROL " + json.dumps(dict(source="Python Software Foundation 3.14.0",
+                files=hashes, expectedThumbprint=expected, nativeChecks=3, wrongPublisherRefused=3,
+                matchingFileCopies=2, executedFixture=False, taldokoSigned=False, releaseAuthorized=False)))
+          '@ | python -ISB -
+          if ($LASTEXITCODE) { throw 'Publisher control did not pass' }
