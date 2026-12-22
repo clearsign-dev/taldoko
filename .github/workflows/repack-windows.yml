@@ -17,10 +17,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     env:
-      PRODUCT_SHA: '17d7725d33040c0f88d723b060f2acb817b434a4'
-      INPUT_APP: '380d7db48fb8eb5393a5871d9f7c5b248c5eac753d13048ba298dc2b2d908e0f'
-      INPUT_MSI: '0618bdbbd239a4a838ddc1fe703519f186907200f710fa6af02af7f800e745bf'
-      INPUT_SETUP: 'd7d1d4f85d1a5e773693aea37b8c5d06d4a74fcf8f878e6c02a872863d387c0f'
+      PRODUCT_SHA: 'cb1202eb2a2a21d949c1ece5258850b2d4a70364'
+      INPUT_APP: '0082dcd11ce8f94b6df938936c75af9260818b1ad7cada9c84cf4026d125091d'
+      INPUT_MSI: '909383dfe87250696e43bc96e2e83940fffda1d78b1906ab09971aa1b7cc7cda'
+      INPUT_SETUP: '7a6aa03939b93abeb46f3dc3462d3e95e18b16e25108dfc9911198dcf8d3cb62'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: app-windows-latest
-          run-id: 50660991155
+          run-id: 50928736474
           github-token: ${{ github.token }}
           path: candidate
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

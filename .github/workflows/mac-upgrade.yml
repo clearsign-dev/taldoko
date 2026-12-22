@@ -14,7 +14,7 @@ jobs:
   mac:
     if: github.repository == 'clearsign-dev/taldoko'
     runs-on: macos-26
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -23,7 +23,7 @@ jobs:
         with:
           name: app-macos-26
           github-token: ${{ github.token }}
-          run-id: 50660991155
+          run-id: 50928736474
           path: candidate
       - name: Verify both images and copy into the disposable profile
         shell: bash
@@ -37,7 +37,7 @@ jobs:
           curl -fsSL --proto '=https' --proto-redir '=https' -o "$old" "https://github.com/clearsign-dev/taldoko/releases/download/v0.1.7/$old"
           shasum -a 256 -c - <<'EOF'
           a1c242dc391e042bdb9cbcaf71ec4470c8ffa1b244bfaff39c9ebb48a5abb311  ClearSign_0.1.7_aarch64.dmg
-          a567ff9a343b2b8e2694c38c2e9a9b268824cab552f26ad0e929815d38602329  Taldoko_0.1.8_aarch64.dmg
+          d8a1416fcc302f5db15036216eac83686fe45a2fdbec9e856e2f22bfa9e265b0  Taldoko_0.1.8_aarch64.dmg
           EOF
           store="$RUNNER_TEMP/taldoko-disposable-qa"
           mkdir -m 700 "$store"
@@ -124,3 +124,77 @@ jobs:
           run_phase testRollback 'only the initial example appeared on rollback'
           cd "$store"
           shasum -a256 -c pinned.txt
+
+      - name: Repackage a fresh copy of the app and compare the entire bundle
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          image="$PWD/candidate/Taldoko_0.1.8_aarch64.dmg"
+          expected='d8a1416fcc302f5db15036216eac83686fe45a2fdbec9e856e2f22bfa9e265b0'
+          safely=$(mktemp -d "$RUNNER_TEMP/mac-repack-XXXXXXXX")
+          cd "$safely"
+          test "$(shasum -a 256 "$image" | cut -d' ' -f1)" = "$expected"
+          mkdir source repacked payload
+          cleanup() {
+            hdiutil detach "$safely/repacked" >/dev/null 2>&1 || true
+            hdiutil detach "$safely/source" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          hdiutil attach "$image" -readonly -nobrowse -noautoopen -mountpoint "$safely/source"
+          test "$(readlink source/Applications)" = /Applications
+          test -f source/.VolumeIcon.icns
+          ditto source/Taldoko.app payload/Taldoko.app
+          ditto source/.VolumeIcon.icns payload/.VolumeIcon.icns
+          ln -s /Applications payload/Applications
+          hdiutil create -quiet -srcfolder payload -volname Taldoko -format UDZO -fs HFS+ trial.dmg
+          hdiutil verify trial.dmg
+          hdiutil attach trial.dmg -readonly -nobrowse -noautoopen -mountpoint "$safely/repacked"
+          test "$(readlink repacked/Applications)" = /Applications
+          cmp source/.VolumeIcon.icns repacked/.VolumeIcon.icns
+          python3 -ISB - <<'PY'
+          from pathlib import Path
+          from hashlib import sha256
+          import stat, json, subprocess
+          files = {
+              "Contents/MacOS/clearsign-desktop": "37feb671e18f0fdb0d5b108ef39817160b7c296a7c8c83f5b0aa201a2f6a5312",
+              "Contents/Info.plist": "a6ee2ecc3b921024e1c00cd7626946a9ea5aa6420cc7cccfebb09e7839618fbf",
+              "Contents/Resources/icon.icns": "e9232b6f5473071655be6e676c948c371d13f51a33078388072fd0118078d225",
+          }
+          dirs = {".", "Contents", "Contents/MacOS", "Contents/Resources"}
+          def need(ok, error):
+              if not ok:
+                  raise SystemExit(error)
+          def inventory(folder):
+              app = Path(folder) / "Taldoko.app"
+              result = {}
+              for entry in [app, *app.rglob("*")]:
+                  key = entry.relative_to(app).as_posix()
+                  info = entry.lstat()
+                  attrs = subprocess.check_output(["/usr/bin/xattr", "-s", str(entry)]).splitlines()
+                  need(not {b"com.apple.FinderInfo", b"com.apple.ResourceFork"}.intersection(attrs),
+                       "app metadata incompatible with code signing")
+                  row = {"mode": oct(stat.S_IMODE(info.st_mode))}
+                  if key in files:
+                      need(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "not a plain file")
+                      row["sha256"] = sha256(entry.read_bytes()).hexdigest()
+                      need(row["sha256"] == files[key], "file digest changed")
+                  else:
+                      need(key in dirs and stat.S_ISDIR(info.st_mode), "unexpected entry")
+                  result[key] = row
+              need(set(result) == dirs | set(files), "missing entry")
+              need((app / "Contents/MacOS/clearsign-desktop").stat().st_mode & stat.S_IXUSR, "not executable")
+              return result
+          original = inventory("source")
+          need(original == inventory("payload") == inventory("repacked"), "bundle changed")
+          print("TALDOKO_QA " + json.dumps(dict(
+              source="d8a1416fcc302f5db15036216eac83686fe45a2fdbec9e856e2f22bfa9e265b0", repacked=sha256(Path("trial.dmg").read_bytes()).hexdigest(),
+              entries=original, shortcut="/Applications", volumeIconMatched=True,
+              appSigningAttributesAbsent=True,
+              signed=False, releaseAuthorized=False), sort_keys=True))
+          PY
+          hdiutil detach "$safely/repacked"
+          hdiutil detach "$safely/source"
+          trap - EXIT
+          test "$(shasum -a 256 "$image" | cut -d' ' -f1)" = "$expected"
